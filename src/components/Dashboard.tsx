@@ -7,9 +7,10 @@ import {
   AlertTriangle, 
   AlertCircle,
   TrendingUp,
-  UserCheck
+  UserCheck,
+  Handshake
 } from 'lucide-react';
-import { Siswa, Konseling, BimbinganKelompok, Konsultasi, HomeVisit, Pelanggaran, Keterlambatan } from '../types.ts';
+import { Siswa, Konseling, BimbinganKelompok, Konsultasi, KoordinasiOrtu, HomeVisit, Pelanggaran, Keterlambatan } from '../types.ts';
 import { 
   BarChart, 
   Bar, 
@@ -26,17 +27,19 @@ interface DashboardProps {
   konseling: Konseling[];
   bimbinganKelompok: BimbinganKelompok[];
   konsultasi: Konsultasi[];
+  koordinasiOrtu: KoordinasiOrtu[];
   homeVisit: HomeVisit[];
   pelanggaran: Pelanggaran[];
   keterlambatan: Keterlambatan[];
 }
 
-export default function Dashboard({ siswa, konseling, bimbinganKelompok, konsultasi, homeVisit, pelanggaran, keterlambatan }: DashboardProps) {
+export default function Dashboard({ siswa, konseling, bimbinganKelompok, konsultasi, koordinasiOrtu, homeVisit, pelanggaran, keterlambatan }: DashboardProps) {
   const stats = [
     { label: 'Total Siswa', value: siswa.length, icon: Users, color: 'indigo' },
     { label: 'Konseling', value: konseling.length, icon: MessageCircle, color: 'blue' },
     { label: 'Bimbingan Kelompok', value: bimbinganKelompok.length, icon: UsersRound, color: 'violet' },
     { label: 'Konsultasi', value: konsultasi.length, icon: UserCheck, color: 'teal' },
+    { label: 'Koordinasi Ortu', value: koordinasiOrtu.length, icon: Handshake, color: 'amber' },
     { label: 'Home Visit', value: homeVisit.length, icon: Home, color: 'emerald' },
     { label: 'Pelanggaran', value: pelanggaran.length, icon: AlertTriangle, color: 'rose' },
     { label: 'Terlambat', value: keterlambatan.length, icon: AlertCircle, color: 'orange' },
@@ -46,6 +49,7 @@ export default function Dashboard({ siswa, konseling, bimbinganKelompok, konsult
     { name: 'Konseling', value: konseling.length, color: '#3b82f6' },
     { name: 'Bimb. Kel.', value: bimbinganKelompok.length, color: '#6366f1' },
     { name: 'Konsultasi', value: konsultasi.length, color: '#0d9488' },
+    { name: 'Koor. Ortu', value: koordinasiOrtu.length, color: '#d97706' },
     { name: 'Home Visit', value: homeVisit.length, color: '#10b981' },
     { name: 'Pelanggaran', value: pelanggaran.length, color: '#f43f5e' },
     { name: 'Terlambat', value: keterlambatan.length, color: '#f97316' },
@@ -77,7 +81,7 @@ export default function Dashboard({ siswa, konseling, bimbinganKelompok, konsult
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {stats.map((stat) => (
           <div key={stat.label} className="bg-white p-5 rounded-2xl shadow-xs border border-slate-100 hover:shadow-md transition-shadow group">
             <div className={`p-3 rounded-xl inline-flex mb-3 transition-colors bg-${stat.color}-50 text-${stat.color}-600 group-hover:bg-${stat.color}-600 group-hover:text-white`}>

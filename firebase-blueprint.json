@@ -73,6 +73,26 @@
       },
       "required": ["siswaId", "tanggal", "konsultiNama", "peranKonsulti", "layanan", "topik", "guru", "keterangan"]
     },
+    "KoordinasiOrtu": {
+      "title": "Koordinasi Orang Tua",
+      "description": "Catatan koordinasi BK dengan orang tua/wali siswa",
+      "type": "object",
+      "properties": {
+        "siswaId": { "type": "string" },
+        "tanggal": { "type": "string", "format": "date-time" },
+        "namaOrtu": { "type": "string" },
+        "hubungan": { "type": "string", "enum": ["Ayah", "Ibu", "Wali"] },
+        "kontakOrtu": { "type": "string" },
+        "mediaKoordinasi": { "type": "string" },
+        "perihal": { "type": "string" },
+        "status": { "type": "string", "enum": ["Direncanakan", "Menunggu Respon", "Terlaksana"] },
+        "guru": { "type": "string" },
+        "keterangan": { "type": "string" },
+        "tindaklanjut": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["siswaId", "tanggal", "namaOrtu", "hubungan", "mediaKoordinasi", "perihal", "status", "guru", "keterangan"]
+    },
     "HomeVisit": {
       "title": "Home Visit",
       "description": "Catatan kunjungan rumah",
@@ -142,6 +162,10 @@
     "konsultasi": {
       "schema": "Konsultasi",
       "description": "Koleksi data layanan konsultasi"
+    },
+    "koordinasiortu": {
+      "schema": "KoordinasiOrtu",
+      "description": "Koleksi data koordinasi dengan orang tua/wali siswa"
     },
     "homevisit": {
       "schema": "HomeVisit",

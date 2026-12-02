@@ -49,6 +49,22 @@ export interface Konsultasi {
   createdAt: string;
 }
 
+export interface KoordinasiOrtu {
+  id: string;
+  siswaId: string;
+  tanggal: string;
+  namaOrtu: string;
+  hubungan: 'Ayah' | 'Ibu' | 'Wali';
+  kontakOrtu?: string;
+  mediaKoordinasi: 'Tatap Muka di Sekolah' | 'WhatsApp / Pesan' | 'Telepon' | 'Surat Panggilan' | 'Video Call';
+  perihal: string;
+  status: 'Direncanakan' | 'Menunggu Respon' | 'Terlaksana';
+  guru: string;
+  keterangan: string;
+  tindaklanjut: string;
+  createdAt: string;
+}
+
 export interface HomeVisit {
   id: string;
   siswaId: string;

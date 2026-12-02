@@ -9,7 +9,7 @@ import {
   TrendingUp,
   PieChart as PieChartIcon
 } from 'lucide-react';
-import { Siswa, Konseling, BimbinganKelompok, Konsultasi, HomeVisit, Pelanggaran, Keterlambatan, Settings } from '../types.ts';
+import { Siswa, Konseling, BimbinganKelompok, Konsultasi, KoordinasiOrtu, HomeVisit, Pelanggaran, Keterlambatan, Settings } from '../types.ts';
 import { 
   BarChart, 
   Bar, 
@@ -29,13 +29,14 @@ interface AnalisisViewProps {
   konseling: Konseling[];
   bimbinganKelompok: BimbinganKelompok[];
   konsultasi: Konsultasi[];
+  koordinasiOrtu: KoordinasiOrtu[];
   homeVisit: HomeVisit[];
   pelanggaran: Pelanggaran[];
   keterlambatan: Keterlambatan[];
   settings: Settings;
 }
 
-export default function AnalisisView({ siswa, konseling, bimbinganKelompok, konsultasi, homeVisit, pelanggaran, keterlambatan, settings }: AnalisisViewProps) {
+export default function AnalisisView({ siswa, konseling, bimbinganKelompok, konsultasi, koordinasiOrtu, homeVisit, pelanggaran, keterlambatan, settings }: AnalisisViewProps) {
   const activeGuru = settings.guru_nama || settings.guru1_nama || 'Jundi Jundulloh, S.Pd';
 
   // 1. Aktivitas Bimbingan Guru BK
@@ -43,6 +44,7 @@ export default function AnalisisView({ siswa, konseling, bimbinganKelompok, kons
     { name: 'Konseling', value: konseling.length, color: '#3b82f6' },
     { name: 'Bimb. Kelompok', value: bimbinganKelompok.length, color: '#6366f1' },
     { name: 'Konsultasi', value: konsultasi.length, color: '#0d9488' },
+    { name: 'Koor. Ortu', value: koordinasiOrtu.length, color: '#d97706' },
     { name: 'Home Visit', value: homeVisit.length, color: '#10b981' },
   ].filter(d => d.value > 0);
 
@@ -118,6 +120,11 @@ export default function AnalisisView({ siswa, konseling, bimbinganKelompok, kons
     else if (ks.layanan === 'Karir') act.karir++;
     else if (ks.layanan === 'Akademik') act.akademik++;
     else if (ks.layanan === 'Sosial') act.sosial++;
+    act.total++;
+  });
+
+  koordinasiOrtu.forEach(ko => {
+    const act = getSiswaActivity(ko.siswaId);
     act.total++;
   });
 

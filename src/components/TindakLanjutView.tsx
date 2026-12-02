@@ -6,10 +6,11 @@ import {
   MessageSquare,
   UsersRound,
   UserCheck,
+  Handshake,
   Home,
   ArrowRight
 } from 'lucide-react';
-import { Siswa, Konseling, BimbinganKelompok, Konsultasi, HomeVisit } from '../types.ts';
+import { Siswa, Konseling, BimbinganKelompok, Konsultasi, KoordinasiOrtu, HomeVisit } from '../types.ts';
 import { format } from 'date-fns';
 import { id as idID } from 'date-fns/locale';
 
@@ -17,11 +18,12 @@ interface TindakLanjutViewProps {
   konseling: Konseling[];
   bimbinganKelompok: BimbinganKelompok[];
   konsultasi: Konsultasi[];
+  koordinasiOrtu: KoordinasiOrtu[];
   homeVisit: HomeVisit[];
   siswa: Siswa[];
 }
 
-export default function TindakLanjutView({ konseling, bimbinganKelompok, konsultasi, homeVisit, siswa }: TindakLanjutViewProps) {
+export default function TindakLanjutView({ konseling, bimbinganKelompok, konsultasi, koordinasiOrtu, homeVisit, siswa }: TindakLanjutViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
 
   const getNamaList = (ids: string[]) => {
@@ -48,7 +50,7 @@ export default function TindakLanjutView({ konseling, bimbinganKelompok, konsult
         subtitle: info.subtitle,
         tanggal: k.tanggal,
         layanan: k.layanan,
-        tipe: (isKelompok ? 'Konseling Kelompok' : 'Konseling') as 'Konseling' | 'Konseling Kelompok' | 'Bimbingan Kelompok' | 'Konsultasi' | 'Home Visit',
+        tipe: (isKelompok ? 'Konseling Kelompok' : 'Konseling') as 'Konseling' | 'Konseling Kelompok' | 'Bimbingan Kelompok' | 'Konsultasi' | 'Koordinasi Ortu' | 'Home Visit',
         catatan: k.keterangan,
         tindaklanjut: k.tindaklanjut,
         guru: k.guru
@@ -80,6 +82,20 @@ export default function TindakLanjutView({ konseling, bimbinganKelompok, konsult
         catatan: ks.keterangan,
         tindaklanjut: ks.tindaklanjut,
         guru: ks.guru
+      };
+    }),
+    ...koordinasiOrtu.filter(ko => ko.tindaklanjut).map(ko => {
+      const s = siswa.find(item => item.id === ko.siswaId);
+      return {
+        id: ko.id,
+        title: s ? `${s.nama} (${s.kelas})` : 'Siswa tidak ditemukan',
+        subtitle: `Ortu/Wali: ${ko.namaOrtu} (${ko.hubungan}) · Perihal: ${ko.perihal}`,
+        tanggal: ko.tanggal,
+        layanan: ko.mediaKoordinasi,
+        tipe: 'Koordinasi Ortu' as const,
+        catatan: ko.keterangan,
+        tindaklanjut: ko.tindaklanjut,
+        guru: ko.guru
       };
     }),
     ...homeVisit.filter(hv => hv.tindaklanjut).map(hv => {
@@ -116,6 +132,8 @@ export default function TindakLanjutView({ konseling, bimbinganKelompok, konsult
         return { bg: 'bg-indigo-50 text-indigo-600', Icon: UsersRound };
       case 'Konsultasi':
         return { bg: 'bg-teal-50 text-teal-600', Icon: UserCheck };
+      case 'Koordinasi Ortu':
+        return { bg: 'bg-amber-50 text-amber-600', Icon: Handshake };
       default:
         return { bg: 'bg-blue-50 text-blue-600', Icon: MessageSquare };
     }

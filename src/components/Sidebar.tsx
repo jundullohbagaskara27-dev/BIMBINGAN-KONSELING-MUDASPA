@@ -6,6 +6,7 @@ import {
   AlertTriangle, 
   MessageCircle, 
   UserCheck,
+  Handshake,
   Home, 
   AlertCircle, 
   Settings as SettingsIcon, 
@@ -17,7 +18,7 @@ import {
 import { cn } from '../lib/utils.ts';
 import BkLogo from './BkLogo.tsx';
 
-type Page = 'dashboard' | 'siswa' | 'pelanggaran' | 'konseling' | 'bimbingankelompok' | 'konsultasi' | 'homevisit' | 'keterlambatan' | 'pengaturan' | 'analisis' | 'tindaklanjut';
+type Page = 'dashboard' | 'siswa' | 'pelanggaran' | 'konseling' | 'bimbingankelompok' | 'konsultasi' | 'koordinasiortu' | 'homevisit' | 'keterlambatan' | 'pengaturan' | 'analisis' | 'tindaklanjut';
 
 interface SidebarProps {
   currentPage: string;
@@ -33,6 +34,7 @@ export default function Sidebar({ currentPage, onNavigate, onLogout }: SidebarPr
     { id: 'konseling', label: 'Konseling', icon: MessageCircle },
     { id: 'bimbingankelompok', label: 'Bimbingan Kelompok', icon: UsersRound },
     { id: 'konsultasi', label: 'Konsultasi', icon: UserCheck },
+    { id: 'koordinasiortu', label: 'Koordinasi Ortu', icon: Handshake },
     { id: 'homevisit', label: 'Home Visit', icon: Home },
     { id: 'tindaklanjut', label: 'Tindak Lanjut', icon: ClipboardCheck },
     { id: 'keterlambatan', label: 'Terlambat', icon: AlertCircle },

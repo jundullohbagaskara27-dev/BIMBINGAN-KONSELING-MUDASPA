@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   CheckCircle2
 } from 'lucide-react';
-import { Settings, Siswa, Konseling, BimbinganKelompok, Konsultasi, HomeVisit, Pelanggaran, Keterlambatan } from '../types.ts';
+import { Settings, Siswa, Konseling, BimbinganKelompok, Konsultasi, KoordinasiOrtu, HomeVisit, Pelanggaran, Keterlambatan } from '../types.ts';
 import { 
   doc, 
   setDoc, 
@@ -28,6 +28,7 @@ interface SettingsViewProps {
   konseling: Konseling[];
   bimbinganKelompok: BimbinganKelompok[];
   konsultasi: Konsultasi[];
+  koordinasiOrtu: KoordinasiOrtu[];
   homeVisit: HomeVisit[];
   pelanggaran: Pelanggaran[];
   keterlambatan: Keterlambatan[];
@@ -40,6 +41,7 @@ export default function SettingsView({
   konseling, 
   bimbinganKelompok,
   konsultasi,
+  koordinasiOrtu,
   homeVisit, 
   pelanggaran, 
   keterlambatan, 
@@ -51,7 +53,7 @@ export default function SettingsView({
   const [confirmText, setConfirmText] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const totalCatatan = konseling.length + bimbinganKelompok.length + konsultasi.length + homeVisit.length + pelanggaran.length + keterlambatan.length;
+  const totalCatatan = konseling.length + bimbinganKelompok.length + konsultasi.length + koordinasiOrtu.length + homeVisit.length + pelanggaran.length + keterlambatan.length;
 
   const handleSaveSettings = async () => {
     setIsSaving(true);
@@ -105,6 +107,14 @@ export default function SettingsView({
     });
     csvContent += "\n";
 
+    // KOORDINASI ORANG TUA
+    csvContent += "=== DATA KOORDINASI ORANG TUA ===\nSiswa,Tanggal,Nama Ortu/Wali,Hubungan,Kontak,Media,Perihal,Status,Guru,Ringkasan,Tindak Lanjut\n";
+    koordinasiOrtu.forEach(ko => {
+      const s = siswa.find(item => item.id === ko.siswaId)?.nama || ko.siswaId;
+      csvContent += `${escape(s)},${escape(ko.tanggal)},${escape(ko.namaOrtu)},${escape(ko.hubungan)},${escape(ko.kontakOrtu || '')},${escape(ko.mediaKoordinasi)},${escape(ko.perihal)},${escape(ko.status)},${escape(ko.guru)},${escape(ko.keterangan)},${escape(ko.tindaklanjut)}\n`;
+    });
+    csvContent += "\n";
+
     // HOME VISIT
     csvContent += "=== DATA HOME VISIT ===\nSiswa,Tanggal,Layanan,Guru,Keterangan,Tindak Lanjut\n";
     homeVisit.forEach(h => {
@@ -143,7 +153,7 @@ export default function SettingsView({
     setIsDeleting(true);
     try {
       // PERHATIKAN: 'siswa' sengaja DIKECUALIKAN agar data master siswa tetap utuh & aman!
-      const collections = ['konseling', 'bimbingankelompok', 'konsultasi', 'homevisit', 'pelanggaran', 'keterlambatan'];
+      const collections = ['konseling', 'bimbingankelompok', 'konsultasi', 'koordinasiortu', 'homevisit', 'pelanggaran', 'keterlambatan'];
       let totalDeleted = 0;
       for (const colName of collections) {
         const querySnapshot = await getDocs(collection(db, colName));
@@ -439,7 +449,7 @@ export default function SettingsView({
                   </div>
 
                   <p className="text-slate-600 text-sm leading-relaxed">
-                    Tindakan ini akan menghapus permanen sebanyak <span className="font-bold text-rose-600">{totalCatatan} catatan</span> (Konseling, Bimbingan Kelompok, Konsultasi, Home Visit, Pelanggaran, dan Keterlambatan).
+                    Tindakan ini akan menghapus permanen sebanyak <span className="font-bold text-rose-600">{totalCatatan} catatan</span> (Konseling, Bimbingan Kelompok, Konsultasi, Koordinasi Ortu, Home Visit, Pelanggaran, dan Keterlambatan).
                   </p>
                 </div>
 

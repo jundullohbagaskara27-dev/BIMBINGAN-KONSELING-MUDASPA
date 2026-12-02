@@ -9,7 +9,7 @@ import {
   TrendingUp,
   PieChart as PieChartIcon
 } from 'lucide-react';
-import { Siswa, Konseling, HomeVisit, Pelanggaran, Keterlambatan, Settings } from '../types.ts';
+import { Siswa, Konseling, BimbinganKelompok, Konsultasi, HomeVisit, Pelanggaran, Keterlambatan, Settings } from '../types.ts';
 import { 
   BarChart, 
   Bar, 
@@ -27,27 +27,36 @@ import {
 interface AnalisisViewProps {
   siswa: Siswa[];
   konseling: Konseling[];
+  bimbinganKelompok: BimbinganKelompok[];
+  konsultasi: Konsultasi[];
   homeVisit: HomeVisit[];
   pelanggaran: Pelanggaran[];
   keterlambatan: Keterlambatan[];
   settings: Settings;
 }
 
-export default function AnalisisView({ siswa, konseling, homeVisit, pelanggaran, keterlambatan, settings }: AnalisisViewProps) {
+export default function AnalisisView({ siswa, konseling, bimbinganKelompok, konsultasi, homeVisit, pelanggaran, keterlambatan, settings }: AnalisisViewProps) {
   const activeGuru = settings.guru_nama || settings.guru1_nama || 'Jundi Jundulloh, S.Pd';
 
-  // 1. Aktivitas Bimbingan Guru BK (Konseling vs Home Visit)
+  // 1. Aktivitas Bimbingan Guru BK
   const aktivitasGuruData = [
     { name: 'Konseling', value: konseling.length, color: '#3b82f6' },
+    { name: 'Bimb. Kelompok', value: bimbinganKelompok.length, color: '#6366f1' },
+    { name: 'Konsultasi', value: konsultasi.length, color: '#0d9488' },
     { name: 'Home Visit', value: homeVisit.length, color: '#10b981' },
   ].filter(d => d.value > 0);
 
-  // 2. Analisis Layanan Konseling
+  // 2. Analisis Bidang Layanan (Konseling + Bimbingan Kelompok + Konsultasi)
+  const countBidang = (bidang: string) =>
+    konseling.filter(k => k.layanan === bidang).length +
+    bimbinganKelompok.filter(b => b.bidang === bidang).length +
+    konsultasi.filter(ks => ks.layanan === bidang).length;
+
   const layananData = [
-    { name: 'Pribadi', value: konseling.filter(k => k.layanan === 'Pribadi').length, color: '#3b82f6' },
-    { name: 'Sosial', value: konseling.filter(k => k.layanan === 'Sosial').length, color: '#10b981' },
-    { name: 'Akademik', value: konseling.filter(k => k.layanan === 'Akademik').length, color: '#f59e0b' },
-    { name: 'Karir', value: konseling.filter(k => k.layanan === 'Karir').length, color: '#8b5cf6' },
+    { name: 'Pribadi', value: countBidang('Pribadi'), color: '#3b82f6' },
+    { name: 'Sosial', value: countBidang('Sosial'), color: '#10b981' },
+    { name: 'Akademik', value: countBidang('Akademik'), color: '#f59e0b' },
+    { name: 'Karir', value: countBidang('Karir'), color: '#8b5cf6' },
   ].filter(d => d.value > 0);
 
   // 3. Jenis Pelanggaran Terbanyak
@@ -81,11 +90,34 @@ export default function AnalisisView({ siswa, konseling, homeVisit, pelanggaran,
   };
 
   konseling.forEach(k => {
-    const act = getSiswaActivity(k.siswaId);
-    if (k.layanan === 'Pribadi') act.pribadi++;
-    else if (k.layanan === 'Karir') act.karir++;
-    else if (k.layanan === 'Akademik') act.akademik++;
-    else if (k.layanan === 'Sosial') act.sosial++;
+    const ids = k.siswaIds && k.siswaIds.length > 0 ? k.siswaIds : (k.siswaId ? [k.siswaId] : []);
+    ids.forEach(id => {
+      const act = getSiswaActivity(id);
+      if (k.layanan === 'Pribadi') act.pribadi++;
+      else if (k.layanan === 'Karir') act.karir++;
+      else if (k.layanan === 'Akademik') act.akademik++;
+      else if (k.layanan === 'Sosial') act.sosial++;
+      act.total++;
+    });
+  });
+
+  bimbinganKelompok.forEach(bk => {
+    (bk.siswaIds || []).forEach(id => {
+      const act = getSiswaActivity(id);
+      if (bk.bidang === 'Pribadi') act.pribadi++;
+      else if (bk.bidang === 'Karir') act.karir++;
+      else if (bk.bidang === 'Akademik') act.akademik++;
+      else if (bk.bidang === 'Sosial') act.sosial++;
+      act.total++;
+    });
+  });
+
+  konsultasi.forEach(ks => {
+    const act = getSiswaActivity(ks.siswaId);
+    if (ks.layanan === 'Pribadi') act.pribadi++;
+    else if (ks.layanan === 'Karir') act.karir++;
+    else if (ks.layanan === 'Akademik') act.akademik++;
+    else if (ks.layanan === 'Sosial') act.sosial++;
     act.total++;
   });
 

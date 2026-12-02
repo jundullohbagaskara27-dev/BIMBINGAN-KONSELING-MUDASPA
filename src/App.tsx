@@ -8,12 +8,14 @@ import {
   getDocFromServer 
 } from 'firebase/firestore';
 import { db, OperationType, handleFirestoreError } from './lib/firebase.ts';
-import { Siswa, Konseling, HomeVisit, Pelanggaran, Keterlambatan, Settings } from './types.ts';
+import { Siswa, Konseling, BimbinganKelompok, Konsultasi, HomeVisit, Pelanggaran, Keterlambatan, Settings } from './types.ts';
 import Login from './components/Login.tsx';
 import Sidebar from './components/Sidebar.tsx';
 import Dashboard from './components/Dashboard.tsx';
 import SiswaView from './components/SiswaView.tsx';
 import KonselingView from './components/KonselingView.tsx';
+import BimbinganKelompokView from './components/BimbinganKelompokView.tsx';
+import KonsultasiView from './components/KonsultasiView.tsx';
 import HomeVisitView from './components/HomeVisitView.tsx';
 import PelanggaranView from './components/PelanggaranView.tsx';
 import KeterlambatanView from './components/KeterlambatanView.tsx';
@@ -22,7 +24,7 @@ import AnalisisView from './components/AnalisisView.tsx';
 import TindakLanjutView from './components/TindakLanjutView.tsx';
 import { motion, AnimatePresence } from 'motion/react';
 
-type Page = 'dashboard' | 'siswa' | 'pelanggaran' | 'konseling' | 'homevisit' | 'keterlambatan' | 'pengaturan' | 'analisis' | 'tindaklanjut';
+type Page = 'dashboard' | 'siswa' | 'pelanggaran' | 'konseling' | 'bimbingankelompok' | 'konsultasi' | 'homevisit' | 'keterlambatan' | 'pengaturan' | 'analisis' | 'tindaklanjut';
 
 export default function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -30,6 +32,8 @@ export default function App() {
   
   const [siswa, setSiswa] = useState<Siswa[]>([]);
   const [konseling, setKonseling] = useState<Konseling[]>([]);
+  const [bimbinganKelompok, setBimbinganKelompok] = useState<BimbinganKelompok[]>([]);
+  const [konsultasi, setKonsultasi] = useState<Konsultasi[]>([]);
   const [homeVisit, setHomeVisit] = useState<HomeVisit[]>([]);
   const [pelanggaran, setPelanggaran] = useState<Pelanggaran[]>([]);
   const [keterlambatan, setKeterlambatan] = useState<Keterlambatan[]>([]);
@@ -63,6 +67,20 @@ export default function App() {
         setKonseling(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Konseling)));
       }, 
       (error) => handleFirestoreError(error, OperationType.GET, 'konseling')
+    );
+
+    const unsubBimbinganKelompok = onSnapshot(query(collection(db, 'bimbingankelompok'), orderBy('tanggal', 'desc')), 
+      (snapshot) => {
+        setBimbinganKelompok(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as BimbinganKelompok)));
+      }, 
+      (error) => handleFirestoreError(error, OperationType.GET, 'bimbingankelompok')
+    );
+
+    const unsubKonsultasi = onSnapshot(query(collection(db, 'konsultasi'), orderBy('tanggal', 'desc')), 
+      (snapshot) => {
+        setKonsultasi(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Konsultasi)));
+      }, 
+      (error) => handleFirestoreError(error, OperationType.GET, 'konsultasi')
     );
 
     const unsubHomeVisit = onSnapshot(query(collection(db, 'homevisit'), orderBy('tanggal', 'desc')), 
@@ -103,6 +121,8 @@ export default function App() {
     return () => {
       unsubSiswa();
       unsubKonseling();
+      unsubBimbinganKelompok();
+      unsubKonsultasi();
       unsubHomeVisit();
       unsubPelanggaran();
       unsubKeterlambatan();
@@ -117,11 +137,15 @@ export default function App() {
   const renderContent = () => {
     switch (currentPage) {
       case 'dashboard':
-        return <Dashboard siswa={siswa} konseling={konseling} homeVisit={homeVisit} pelanggaran={pelanggaran} keterlambatan={keterlambatan} />;
+        return <Dashboard siswa={siswa} konseling={konseling} bimbinganKelompok={bimbinganKelompok} konsultasi={konsultasi} homeVisit={homeVisit} pelanggaran={pelanggaran} keterlambatan={keterlambatan} />;
       case 'siswa':
         return <SiswaView siswa={siswa} />;
       case 'konseling':
         return <KonselingView konseling={konseling} siswa={siswa} settings={settings} />;
+      case 'bimbingankelompok':
+        return <BimbinganKelompokView bimbinganKelompok={bimbinganKelompok} siswa={siswa} settings={settings} />;
+      case 'konsultasi':
+        return <KonsultasiView konsultasi={konsultasi} siswa={siswa} settings={settings} />;
       case 'homevisit':
         return <HomeVisitView homeVisit={homeVisit} siswa={siswa} settings={settings} />;
       case 'pelanggaran':
@@ -129,21 +153,23 @@ export default function App() {
       case 'keterlambatan':
         return <KeterlambatanView keterlambatan={keterlambatan} siswa={siswa} />;
       case 'tindaklanjut':
-        return <TindakLanjutView konseling={konseling} homeVisit={homeVisit} siswa={siswa} />;
+        return <TindakLanjutView konseling={konseling} bimbinganKelompok={bimbinganKelompok} konsultasi={konsultasi} homeVisit={homeVisit} siswa={siswa} />;
       case 'pengaturan':
         return <SettingsView 
           settings={settings} 
           siswa={siswa}
           konseling={konseling}
+          bimbinganKelompok={bimbinganKelompok}
+          konsultasi={konsultasi}
           homeVisit={homeVisit}
           pelanggaran={pelanggaran}
           keterlambatan={keterlambatan}
-          allDataCount={siswa.length + konseling.length + homeVisit.length + pelanggaran.length + keterlambatan.length} 
+          allDataCount={siswa.length + konseling.length + bimbinganKelompok.length + konsultasi.length + homeVisit.length + pelanggaran.length + keterlambatan.length} 
         />;
       case 'analisis':
-        return <AnalisisView siswa={siswa} konseling={konseling} homeVisit={homeVisit} pelanggaran={pelanggaran} keterlambatan={keterlambatan} settings={settings} />;
+        return <AnalisisView siswa={siswa} konseling={konseling} bimbinganKelompok={bimbinganKelompok} konsultasi={konsultasi} homeVisit={homeVisit} pelanggaran={pelanggaran} keterlambatan={keterlambatan} settings={settings} />;
       default:
-        return <Dashboard siswa={siswa} konseling={konseling} homeVisit={homeVisit} pelanggaran={pelanggaran} keterlambatan={keterlambatan} />;
+        return <Dashboard siswa={siswa} konseling={konseling} bimbinganKelompok={bimbinganKelompok} konsultasi={konsultasi} homeVisit={homeVisit} pelanggaran={pelanggaran} keterlambatan={keterlambatan} />;
     }
   };
 

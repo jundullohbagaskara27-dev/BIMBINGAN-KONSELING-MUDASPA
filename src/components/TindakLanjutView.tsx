@@ -1,64 +1,132 @@
 import React, { useState } from 'react';
 import { 
-  ClipboardCheck, 
   Search, 
   User, 
   Calendar,
   MessageSquare,
+  UsersRound,
+  UserCheck,
   Home,
-  Clock,
   ArrowRight
 } from 'lucide-react';
-import { Siswa, Konseling, HomeVisit } from '../types.ts';
+import { Siswa, Konseling, BimbinganKelompok, Konsultasi, HomeVisit } from '../types.ts';
 import { format } from 'date-fns';
 import { id as idID } from 'date-fns/locale';
 
 interface TindakLanjutViewProps {
   konseling: Konseling[];
+  bimbinganKelompok: BimbinganKelompok[];
+  konsultasi: Konsultasi[];
   homeVisit: HomeVisit[];
   siswa: Siswa[];
 }
 
-export default function TindakLanjutView({ konseling, homeVisit, siswa }: TindakLanjutViewProps) {
+export default function TindakLanjutView({ konseling, bimbinganKelompok, konsultasi, homeVisit, siswa }: TindakLanjutViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
+
+  const getNamaList = (ids: string[]) => {
+    const names = ids
+      .map(id => siswa.find(s => s.id === id))
+      .filter((s): s is Siswa => Boolean(s));
+    if (names.length === 0) return { title: 'Siswa tidak ditemukan', subtitle: '' };
+    if (names.length === 1) return { title: names[0].nama, subtitle: names[0].kelas };
+    return {
+      title: `Kelompok (${names.length} Siswa)`,
+      subtitle: names.map(n => `${n.nama} (${n.kelas})`).join(', ')
+    };
+  };
 
   // Combine and filter follow-ups
   const allFollowUps = [
-    ...konseling.filter(k => k.tindaklanjut).map(k => ({
-      id: k.id,
-      siswaId: k.siswaId,
-      tanggal: k.tanggal,
-      layanan: k.layanan,
-      tipe: 'Konseling' as const,
-      catatan: k.keterangan,
-      tindaklanjut: k.tindaklanjut,
-      guru: k.guru
-    })),
-    ...homeVisit.filter(hv => hv.tindaklanjut).map(hv => ({
-      id: hv.id,
-      siswaId: hv.siswaId,
-      tanggal: hv.tanggal,
-      layanan: hv.layanan,
-      tipe: 'Home Visit' as const,
-      catatan: hv.keterangan,
-      tindaklanjut: hv.tindaklanjut,
-      guru: hv.guru
-    }))
+    ...konseling.filter(k => k.tindaklanjut).map(k => {
+      const ids = k.siswaIds && k.siswaIds.length > 0 ? k.siswaIds : (k.siswaId ? [k.siswaId] : []);
+      const info = getNamaList(ids);
+      const isKelompok = k.jenis === 'Kelompok' || ids.length > 1;
+      return {
+        id: k.id,
+        title: info.title,
+        subtitle: info.subtitle,
+        tanggal: k.tanggal,
+        layanan: k.layanan,
+        tipe: (isKelompok ? 'Konseling Kelompok' : 'Konseling') as 'Konseling' | 'Konseling Kelompok' | 'Bimbingan Kelompok' | 'Konsultasi' | 'Home Visit',
+        catatan: k.keterangan,
+        tindaklanjut: k.tindaklanjut,
+        guru: k.guru
+      };
+    }),
+    ...bimbinganKelompok.filter(bk => bk.tindaklanjut).map(bk => {
+      const info = getNamaList(bk.siswaIds || []);
+      return {
+        id: bk.id,
+        title: bk.topik,
+        subtitle: `${bk.kelas || 'Lintas Kelas'} · ${info.subtitle || `${(bk.siswaIds || []).length} siswa`}`,
+        tanggal: bk.tanggal,
+        layanan: bk.bidang,
+        tipe: 'Bimbingan Kelompok' as const,
+        catatan: bk.keterangan,
+        tindaklanjut: bk.tindaklanjut,
+        guru: bk.guru
+      };
+    }),
+    ...konsultasi.filter(ks => ks.tindaklanjut).map(ks => {
+      const s = siswa.find(item => item.id === ks.siswaId);
+      return {
+        id: ks.id,
+        title: s ? `${s.nama} (${s.kelas})` : 'Siswa tidak ditemukan',
+        subtitle: `Konsulti: ${ks.konsultiNama} (${ks.peranKonsulti}) · Topik: ${ks.topik}`,
+        tanggal: ks.tanggal,
+        layanan: ks.layanan,
+        tipe: 'Konsultasi' as const,
+        catatan: ks.keterangan,
+        tindaklanjut: ks.tindaklanjut,
+        guru: ks.guru
+      };
+    }),
+    ...homeVisit.filter(hv => hv.tindaklanjut).map(hv => {
+      const s = siswa.find(item => item.id === hv.siswaId);
+      return {
+        id: hv.id,
+        title: s ? s.nama : 'Siswa tidak ditemukan',
+        subtitle: s ? s.kelas : '',
+        tanggal: hv.tanggal,
+        layanan: hv.layanan,
+        tipe: 'Home Visit' as const,
+        catatan: hv.keterangan,
+        tindaklanjut: hv.tindaklanjut,
+        guru: hv.guru
+      };
+    })
   ].sort((a, b) => new Date(b.tanggal).getTime() - new Date(a.tanggal).getTime());
 
   const filteredFollowUps = allFollowUps.filter(f => {
-    const targetSiswa = siswa.find(s => s.id === f.siswaId);
-    if (!targetSiswa) return false;
-    return targetSiswa.nama.toLowerCase().includes(searchTerm.toLowerCase()) ||
-           f.tindaklanjut.toLowerCase().includes(searchTerm.toLowerCase());
+    const q = searchTerm.toLowerCase();
+    return (
+      f.title.toLowerCase().includes(q) ||
+      f.subtitle.toLowerCase().includes(q) ||
+      f.tindaklanjut.toLowerCase().includes(q) ||
+      f.tipe.toLowerCase().includes(q)
+    );
   });
+
+  const getIconConfig = (tipe: string) => {
+    switch (tipe) {
+      case 'Home Visit':
+        return { bg: 'bg-emerald-50 text-emerald-600', Icon: Home };
+      case 'Bimbingan Kelompok':
+        return { bg: 'bg-indigo-50 text-indigo-600', Icon: UsersRound };
+      case 'Konsultasi':
+        return { bg: 'bg-teal-50 text-teal-600', Icon: UserCheck };
+      default:
+        return { bg: 'bg-blue-50 text-blue-600', Icon: MessageSquare };
+    }
+  };
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Rencana Tindak Lanjut</h1>
-          <p className="text-slate-500 text-sm mt-1">Daftar seluruh rencana aksi hasil bimbingan dan kunjungan.</p>
+          <p className="text-slate-500 text-sm mt-1">Daftar seluruh rencana aksi hasil konseling, bimbingan kelompok, konsultasi, dan kunjungan.</p>
         </div>
       </div>
 
@@ -69,56 +137,60 @@ export default function TindakLanjutView({ konseling, homeVisit, siswa }: Tindak
             <input 
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Cari siswa atau isi tindak lanjut..." 
+              placeholder="Cari siswa, layanan, atau isi tindak lanjut..." 
               className="w-full pl-11 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-sm font-medium"
             />
           </div>
-          <div className="text-xs font-bold text-slate-400 uppercase tracking-widest">{filteredFollowUps.length} Rencana Terpantau</div>
+          <div className="text-xs font-bold text-slate-400 uppercase tracking-widest tabular-nums">{filteredFollowUps.length} Rencana Terpantau</div>
         </div>
 
         <div className="p-6 space-y-4">
           {filteredFollowUps.map((f) => {
-            const s = siswa.find(item => item.id === f.siswaId);
-            if (!s) return null;
+            const { bg, Icon } = getIconConfig(f.tipe);
 
             return (
-              <div key={`${f.tipe}-${f.id}`} className="bg-white border border-slate-100 rounded-2xl p-5 shadow-xs hover:shadow-md transition-all border-l-4 border-l-indigo-500">
+              <div key={`${f.tipe}-${f.id}`} className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs hover:shadow-md transition-all">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                  <div className="flex-1 space-y-3">
-                    <div className="flex items-center gap-3">
-                      <div className={f.tipe === 'Konseling' ? 'bg-blue-50 p-2 rounded-lg' : 'bg-emerald-50 p-2 rounded-lg'}>
-                        {f.tipe === 'Konseling' ? <MessageSquare className="w-5 h-5 text-blue-600" /> : <Home className="w-5 h-5 text-emerald-600" />}
+                  <div className="flex-1 space-y-3 min-w-0">
+                    <div className="flex items-start gap-3">
+                      <div className={`${bg} p-2.5 rounded-xl shrink-0`}>
+                        <Icon className="w-5 h-5" />
                       </div>
-                      <div>
-                        <h3 className="font-bold text-slate-800">{s.nama} <span className="text-slate-400 font-medium text-xs ml-2">({s.kelas})</span></h3>
-                        <div className="flex items-center gap-4 mt-0.5">
-                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">
-                            <Calendar className="w-3 h-3" /> {format(new Date(f.tanggal), 'dd MMM yyyy', { locale: idID })}
+                      <div className="min-w-0">
+                        <h3 className="font-bold text-slate-900">
+                          {f.title}
+                        </h3>
+                        {f.subtitle && (
+                          <p className="text-slate-500 text-xs mt-0.5 line-clamp-2">{f.subtitle}</p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-slate-500">
+                          <span className="font-bold text-indigo-700">{f.tipe}</span>
+                          <span aria-hidden="true" className="text-slate-300">·</span>
+                          <span className="inline-flex items-center gap-1 tabular-nums">
+                            <Calendar className="w-3.5 h-3.5" /> {format(new Date(f.tanggal), 'dd MMM yyyy', { locale: idID })}
                           </span>
-                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">
-                            <User className="w-3 h-3" /> {f.guru}
+                          <span aria-hidden="true" className="text-slate-300">·</span>
+                          <span className="inline-flex items-center gap-1">
+                            <User className="w-3.5 h-3.5" /> {f.guru}
                           </span>
                         </div>
                       </div>
                     </div>
                     
                     <div className="bg-slate-50 p-3 rounded-xl">
-                       <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Hasil Bimbingan:</p>
-                       <p className="text-slate-600 text-sm italic">"{f.catatan}"</p>
+                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Hasil Bimbingan</p>
+                      <p className="text-slate-600 text-sm italic">"{f.catatan}"</p>
                     </div>
                   </div>
 
-                  <div className="hidden lg:block">
-                    <ArrowRight className="w-6 h-6 text-slate-200" />
+                  <div className="hidden lg:block shrink-0">
+                    <ArrowRight className="w-6 h-6 text-slate-300" />
                   </div>
 
                   <div className="flex-1">
-                    <div className="bg-indigo-50 p-4 rounded-xl border border-indigo-100 h-full">
-                       <div className="flex items-center gap-2 mb-2">
-                        <div className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
-                        <p className="text-[10px] font-black text-indigo-600 uppercase tracking-widest">Rencana Tindak Lanjut:</p>
-                       </div>
-                       <p className="text-indigo-900 font-bold text-sm leading-relaxed">{f.tindaklanjut}</p>
+                    <div className="bg-indigo-50/70 p-4 rounded-xl border border-indigo-100 h-full">
+                      <p className="text-[10px] font-black text-indigo-700 uppercase tracking-widest mb-1.5">Rencana Tindak Lanjut</p>
+                      <p className="text-indigo-950 font-bold text-sm leading-relaxed">{f.tindaklanjut}</p>
                     </div>
                   </div>
                 </div>

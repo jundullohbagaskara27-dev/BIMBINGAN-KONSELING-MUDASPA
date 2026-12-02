@@ -10,8 +10,39 @@ export interface Siswa {
 export interface Konseling {
   id: string;
   siswaId: string;
+  siswaIds?: string[];
+  jenis?: 'Individu' | 'Kelompok';
   tanggal: string;
   layanan: string;
+  guru: string;
+  keterangan: string;
+  tindaklanjut: string;
+  createdAt: string;
+}
+
+export interface BimbinganKelompok {
+  id: string;
+  tanggal: string;
+  topik: string;
+  bidang: string;
+  teknik: string;
+  kelas?: string;
+  siswaIds: string[];
+  guru: string;
+  keterangan: string;
+  tindaklanjut: string;
+  createdAt: string;
+}
+
+export interface Konsultasi {
+  id: string;
+  siswaId: string;
+  tanggal: string;
+  konsultiNama: string;
+  peranKonsulti: 'Orang Tua / Wali' | 'Wali Kelas' | 'Guru Mata Pelajaran' | 'Pimpinan Sekolah' | 'Lainnya';
+  kontakKonsulti?: string;
+  layanan: string;
+  topik: string;
   guru: string;
   keterangan: string;
   tindaklanjut: string;

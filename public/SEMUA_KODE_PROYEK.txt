@@ -1049,10 +1049,16 @@ Buka alamat tersebut di Google Chrome atau browser pilihan Anda.
     },
     "Konseling": {
       "title": "Konseling",
-      "description": "Catatan sesi konseling",
+      "description": "Catatan sesi konseling individu atau kelompok",
       "type": "object",
       "properties": {
         "siswaId": { "type": "string" },
+        "siswaIds": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Daftar ID siswa peserta pada konseling kelompok"
+        },
+        "jenis": { "type": "string", "enum": ["Individu", "Kelompok"] },
         "tanggal": { "type": "string", "format": "date-time" },
         "layanan": { "type": "string" },
         "guru": { "type": "string" },
@@ -1061,6 +1067,46 @@ Buka alamat tersebut di Google Chrome atau browser pilihan Anda.
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["siswaId", "tanggal", "layanan", "guru", "keterangan"]
+    },
+    "BimbinganKelompok": {
+      "title": "Bimbingan Kelompok",
+      "description": "Catatan layanan bimbingan kelompok siswa",
+      "type": "object",
+      "properties": {
+        "tanggal": { "type": "string", "format": "date-time" },
+        "topik": { "type": "string" },
+        "bidang": { "type": "string" },
+        "teknik": { "type": "string" },
+        "kelas": { "type": "string" },
+        "siswaIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "guru": { "type": "string" },
+        "keterangan": { "type": "string" },
+        "tindaklanjut": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tanggal", "topik", "bidang", "teknik", "siswaIds", "guru", "keterangan"]
+    },
+    "Konsultasi": {
+      "title": "Konsultasi",
+      "description": "Catatan layanan konsultasi dengan orang tua, wali kelas, atau guru",
+      "type": "object",
+      "properties": {
+        "siswaId": { "type": "string" },
+        "tanggal": { "type": "string", "format": "date-time" },
+        "konsultiNama": { "type": "string" },
+        "peranKonsulti": { "type": "string" },
+        "kontakKonsulti": { "type": "string" },
+        "layanan": { "type": "string" },
+        "topik": { "type": "string" },
+        "guru": { "type": "string" },
+        "keterangan": { "type": "string" },
+        "tindaklanjut": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["siswaId", "tanggal", "konsultiNama", "peranKonsulti", "layanan", "topik", "guru", "keterangan"]
     },
     "HomeVisit": {
       "title": "Home Visit",
@@ -1122,7 +1168,15 @@ Buka alamat tersebut di Google Chrome atau browser pilihan Anda.
     },
     "konseling": {
       "schema": "Konseling",
-      "description": "Koleksi data konseling"
+      "description": "Koleksi data konseling individu dan kelompok"
+    },
+    "bimbingankelompok": {
+      "schema": "BimbinganKelompok",
+      "description": "Koleksi data bimbingan kelompok"
+    },
+    "konsultasi": {
+      "schema": "Konsultasi",
+      "description": "Koleksi data layanan konsultasi"
     },
     "homevisit": {
       "schema": "HomeVisit",
@@ -6948,12 +7002,14 @@ import {
   getDocFromServer 
 } from 'firebase/firestore';
 import { db, OperationType, handleFirestoreError } from './lib/firebase.ts';
-import { Siswa, Konseling, HomeVisit, Pelanggaran, Keterlambatan, Settings } from './types.ts';
+import { Siswa, Konseling, BimbinganKelompok, Konsultasi, HomeVisit, Pelanggaran, Keterlambatan, Settings } from './types.ts';
 import Login from './components/Login.tsx';
 import Sidebar from './components/Sidebar.tsx';
 import Dashboard from './components/Dashboard.tsx';
 import SiswaView from './components/SiswaView.tsx';
 import KonselingView from './components/KonselingView.tsx';
+import BimbinganKelompokView from './components/BimbinganKelompokView.tsx';
+import KonsultasiView from './components/KonsultasiView.tsx';
 import HomeVisitView from './components/HomeVisitView.tsx';
 import PelanggaranView from './components/PelanggaranView.tsx';
 import KeterlambatanView from './components/KeterlambatanView.tsx';
@@ -6962,7 +7018,7 @@ import AnalisisView from './components/AnalisisView.tsx';
 import TindakLanjutView from './components/TindakLanjutView.tsx';
 import { motion, AnimatePresence } from 'motion/react';
 
-type Page = 'dashboard' | 'siswa' | 'pelanggaran' | 'konseling' | 'homevisit' | 'keterlambatan' | 'pengaturan' | 'analisis' | 'tindaklanjut';
+type Page = 'dashboard' | 'siswa' | 'pelanggaran' | 'konseling' | 'bimbingankelompok' | 'konsultasi' | 'homevisit' | 'keterlambatan' | 'pengaturan' | 'analisis' | 'tindaklanjut';
 
 export default function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -6970,6 +7026,8 @@ export default function App() {
   
   const [siswa, setSiswa] = useState<Siswa[]>([]);
   const [konseling, setKonseling] = useState<Konseling[]>([]);
+  const [bimbinganKelompok, setBimbinganKelompok] = useState<BimbinganKelompok[]>([]);
+  const [konsultasi, setKonsultasi] = useState<Konsultasi[]>([]);
   const [homeVisit, setHomeVisit] = useState<HomeVisit[]>([]);
   const [pelanggaran, setPelanggaran] = useState<Pelanggaran[]>([]);
   const [keterlambatan, setKeterlambatan] = useState<Keterlambatan[]>([]);
@@ -7003,6 +7061,20 @@ export default function App() {
         setKonseling(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Konseling)));
       }, 
       (error) => handleFirestoreError(error, OperationType.GET, 'konseling')
+    );
+
+    const unsubBimbinganKelompok = onSnapshot(query(collection(db, 'bimbingankelompok'), orderBy('tanggal', 'desc')), 
+      (snapshot) => {
+        setBimbinganKelompok(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as BimbinganKelompok)));
+      }, 
+      (error) => handleFirestoreError(error, OperationType.GET, 'bimbingankelompok')
+    );
+
+    const unsubKonsultasi = onSnapshot(query(collection(db, 'konsultasi'), orderBy('tanggal', 'desc')), 
+      (snapshot) => {
+        setKonsultasi(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Konsultasi)));
+      }, 
+      (error) => handleFirestoreError(error, OperationType.GET, 'konsultasi')
     );
 
     const unsubHomeVisit = onSnapshot(query(collection(db, 'homevisit'), orderBy('tanggal', 'desc')), 
@@ -7043,6 +7115,8 @@ export default function App() {
     return () => {
       unsubSiswa();
       unsubKonseling();
+      unsubBimbinganKelompok();
+      unsubKonsultasi();
       unsubHomeVisit();
       unsubPelanggaran();
       unsubKeterlambatan();
@@ -7057,11 +7131,15 @@ export default function App() {
   const renderContent = () => {
     switch (currentPage) {
       case 'dashboard':
-        return <Dashboard siswa={siswa} konseling={konseling} homeVisit={homeVisit} pelanggaran={pelanggaran} keterlambatan={keterlambatan} />;
+        return <Dashboard siswa={siswa} konseling={konseling} bimbinganKelompok={bimbinganKelompok} konsultasi={konsultasi} homeVisit={homeVisit} pelanggaran={pelanggaran} keterlambatan={keterlambatan} />;
       case 'siswa':
         return <SiswaView siswa={siswa} />;
       case 'konseling':
         return <KonselingView konseling={konseling} siswa={siswa} settings={settings} />;
+      case 'bimbingankelompok':
+        return <BimbinganKelompokView bimbinganKelompok={bimbinganKelompok} siswa={siswa} settings={settings} />;
+      case 'konsultasi':
+        return <KonsultasiView konsultasi={konsultasi} siswa={siswa} settings={settings} />;
       case 'homevisit':
         return <HomeVisitView homeVisit={homeVisit} siswa={siswa} settings={settings} />;
       case 'pelanggaran':
@@ -7069,21 +7147,23 @@ export default function App() {
       case 'keterlambatan':
         return <KeterlambatanView keterlambatan={keterlambatan} siswa={siswa} />;
       case 'tindaklanjut':
-        return <TindakLanjutView konseling={konseling} homeVisit={homeVisit} siswa={siswa} />;
+        return <TindakLanjutView konseling={konseling} bimbinganKelompok={bimbinganKelompok} konsultasi={konsultasi} homeVisit={homeVisit} siswa={siswa} />;
       case 'pengaturan':
         return <SettingsView 
           settings={settings} 
           siswa={siswa}
           konseling={konseling}
+          bimbinganKelompok={bimbinganKelompok}
+          konsultasi={konsultasi}
           homeVisit={homeVisit}
           pelanggaran={pelanggaran}
           keterlambatan={keterlambatan}
-          allDataCount={siswa.length + konseling.length + homeVisit.length + pelanggaran.length + keterlambatan.length} 
+          allDataCount={siswa.length + konseling.length + bimbinganKelompok.length + konsultasi.length + homeVisit.length + pelanggaran.length + keterlambatan.length} 
         />;
       case 'analisis':
-        return <AnalisisView siswa={siswa} konseling={konseling} homeVisit={homeVisit} pelanggaran={pelanggaran} keterlambatan={keterlambatan} settings={settings} />;
+        return <AnalisisView siswa={siswa} konseling={konseling} bimbinganKelompok={bimbinganKelompok} konsultasi={konsultasi} homeVisit={homeVisit} pelanggaran={pelanggaran} keterlambatan={keterlambatan} settings={settings} />;
       default:
-        return <Dashboard siswa={siswa} konseling={konseling} homeVisit={homeVisit} pelanggaran={pelanggaran} keterlambatan={keterlambatan} />;
+        return <Dashboard siswa={siswa} konseling={konseling} bimbinganKelompok={bimbinganKelompok} konsultasi={konsultasi} homeVisit={homeVisit} pelanggaran={pelanggaran} keterlambatan={keterlambatan} />;
     }
   };
 
@@ -7156,8 +7236,39 @@ export interface Siswa {
 export interface Konseling {
   id: string;
   siswaId: string;
+  siswaIds?: string[];
+  jenis?: 'Individu' | 'Kelompok';
   tanggal: string;
   layanan: string;
+  guru: string;
+  keterangan: string;
+  tindaklanjut: string;
+  createdAt: string;
+}
+
+export interface BimbinganKelompok {
+  id: string;
+  tanggal: string;
+  topik: string;
+  bidang: string;
+  teknik: string;
+  kelas?: string;
+  siswaIds: string[];
+  guru: string;
+  keterangan: string;
+  tindaklanjut: string;
+  createdAt: string;
+}
+
+export interface Konsultasi {
+  id: string;
+  siswaId: string;
+  tanggal: string;
+  konsultiNama: string;
+  peranKonsulti: 'Orang Tua / Wali' | 'Wali Kelas' | 'Guru Mata Pelajaran' | 'Pimpinan Sekolah' | 'Lainnya';
+  kontakKonsulti?: string;
+  layanan: string;
+  topik: string;
   guru: string;
   keterangan: string;
   tindaklanjut: string;
@@ -7210,147 +7321,6 @@ export const DAFTAR_KELAS_MUDASPA = [
 ];
 
 
-==================== FILE: src/lib/firebase.ts ====================
-import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
-
-const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const auth = getAuth(app);
-
-export enum OperationType {
-  CREATE = 'create',
-  UPDATE = 'update',
-  DELETE = 'delete',
-  LIST = 'list',
-  GET = 'get',
-  WRITE = 'write',
-}
-
-export interface FirestoreErrorInfo {
-  error: string;
-  operationType: OperationType;
-  path: string | null;
-  authInfo: {
-    userId?: string | null;
-    email?: string | null;
-    emailVerified?: boolean | null;
-    isAnonymous?: boolean | null;
-    tenantId?: string | null;
-    providerInfo?: {
-      providerId?: string | null;
-      email?: string | null;
-    }[];
-  }
-}
-
-export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
-  const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
-      providerInfo: auth.currentUser?.providerData?.map(provider => ({
-        providerId: provider.providerId,
-        email: provider.email,
-      })) || []
-    },
-    operationType,
-    path
-  }
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
-}
-
-
-==================== FILE: src/lib/utils.ts ====================
-import { clsx, type ClassValue } from 'clsx';
-import { twMerge } from 'tailwind-merge';
-
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
-
-
-==================== FILE: src/utils/imageCompressor.ts ====================
-/**
- * Client-side image compressor for Firestore storage.
- * Compresses images to compact JPEG base64 strings so records remain well below Firestore's 1MB limit.
- */
-export async function compressImage(
-  file: File, 
-  maxWidth = 1024, 
-  maxHeight = 1024, 
-  quality = 0.72
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Gagal membaca file gambar'));
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Gagal memuat gambar'));
-      img.onload = () => {
-        let width = img.width;
-        let height = img.height;
-
-        // Calculate aspect-ratio-preserving dimensions
-        if (width > height) {
-          if (width > maxWidth) {
-            height = Math.round((height * maxWidth) / width);
-            width = maxWidth;
-          }
-        } else {
-          if (height > maxHeight) {
-            width = Math.round((width * maxHeight) / height);
-            height = maxHeight;
-          }
-        }
-
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Gagal membuat context canvas 2D'));
-          return;
-        }
-
-        // Draw and compress to jpeg
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, width, height);
-        ctx.drawImage(img, 0, 0, width, height);
-
-        const dataUrl = canvas.toDataURL('image/jpeg', quality);
-        resolve(dataUrl);
-      };
-
-      if (typeof e.target?.result === 'string') {
-        img.src = e.target.result;
-      } else {
-        reject(new Error('Format file tidak didukung'));
-      }
-    };
-
-    reader.readAsDataURL(file);
-  });
-}
-
-/**
- * Calculates human-readable base64 size in KB
- */
-export function getBase64SizeKb(dataUrl: string): number {
-  const head = 'data:image/jpeg;base64,';
-  const len = dataUrl.startsWith('data:') ? dataUrl.length - (dataUrl.indexOf(',') + 1) : dataUrl.length;
-  return Math.round((len * 3) / 4 / 1024);
-}
-
-
 ==================== FILE: src/components/AnalisisView.tsx ====================
 import React from 'react';
 import { 
@@ -7363,7 +7333,7 @@ import {
   TrendingUp,
   PieChart as PieChartIcon
 } from 'lucide-react';
-import { Siswa, Konseling, HomeVisit, Pelanggaran, Keterlambatan, Settings } from '../types.ts';
+import { Siswa, Konseling, BimbinganKelompok, Konsultasi, HomeVisit, Pelanggaran, Keterlambatan, Settings } from '../types.ts';
 import { 
   BarChart, 
   Bar, 
@@ -7381,27 +7351,36 @@ import {
 interface AnalisisViewProps {
   siswa: Siswa[];
   konseling: Konseling[];
+  bimbinganKelompok: BimbinganKelompok[];
+  konsultasi: Konsultasi[];
   homeVisit: HomeVisit[];
   pelanggaran: Pelanggaran[];
   keterlambatan: Keterlambatan[];
   settings: Settings;
 }
 
-export default function AnalisisView({ siswa, konseling, homeVisit, pelanggaran, keterlambatan, settings }: AnalisisViewProps) {
+export default function AnalisisView({ siswa, konseling, bimbinganKelompok, konsultasi, homeVisit, pelanggaran, keterlambatan, settings }: AnalisisViewProps) {
   const activeGuru = settings.guru_nama || settings.guru1_nama || 'Jundi Jundulloh, S.Pd';
 
-  // 1. Aktivitas Bimbingan Guru BK (Konseling vs Home Visit)
+  // 1. Aktivitas Bimbingan Guru BK
   const aktivitasGuruData = [
     { name: 'Konseling', value: konseling.length, color: '#3b82f6' },
+    { name: 'Bimb. Kelompok', value: bimbinganKelompok.length, color: '#6366f1' },
+    { name: 'Konsultasi', value: konsultasi.length, color: '#0d9488' },
     { name: 'Home Visit', value: homeVisit.length, color: '#10b981' },
   ].filter(d => d.value > 0);
 
-  // 2. Analisis Layanan Konseling
+  // 2. Analisis Bidang Layanan (Konseling + Bimbingan Kelompok + Konsultasi)
+  const countBidang = (bidang: string) =>
+    konseling.filter(k => k.layanan === bidang).length +
+    bimbinganKelompok.filter(b => b.bidang === bidang).length +
+    konsultasi.filter(ks => ks.layanan === bidang).length;
+
   const layananData = [
-    { name: 'Pribadi', value: konseling.filter(k => k.layanan === 'Pribadi').length, color: '#3b82f6' },
-    { name: 'Sosial', value: konseling.filter(k => k.layanan === 'Sosial').length, color: '#10b981' },
-    { name: 'Akademik', value: konseling.filter(k => k.layanan === 'Akademik').length, color: '#f59e0b' },
-    { name: 'Karir', value: konseling.filter(k => k.layanan === 'Karir').length, color: '#8b5cf6' },
+    { name: 'Pribadi', value: countBidang('Pribadi'), color: '#3b82f6' },
+    { name: 'Sosial', value: countBidang('Sosial'), color: '#10b981' },
+    { name: 'Akademik', value: countBidang('Akademik'), color: '#f59e0b' },
+    { name: 'Karir', value: countBidang('Karir'), color: '#8b5cf6' },
   ].filter(d => d.value > 0);
 
   // 3. Jenis Pelanggaran Terbanyak
@@ -7435,11 +7414,34 @@ export default function AnalisisView({ siswa, konseling, homeVisit, pelanggaran,
   };
 
   konseling.forEach(k => {
-    const act = getSiswaActivity(k.siswaId);
-    if (k.layanan === 'Pribadi') act.pribadi++;
-    else if (k.layanan === 'Karir') act.karir++;
-    else if (k.layanan === 'Akademik') act.akademik++;
-    else if (k.layanan === 'Sosial') act.sosial++;
+    const ids = k.siswaIds && k.siswaIds.length > 0 ? k.siswaIds : (k.siswaId ? [k.siswaId] : []);
+    ids.forEach(id => {
+      const act = getSiswaActivity(id);
+      if (k.layanan === 'Pribadi') act.pribadi++;
+      else if (k.layanan === 'Karir') act.karir++;
+      else if (k.layanan === 'Akademik') act.akademik++;
+      else if (k.layanan === 'Sosial') act.sosial++;
+      act.total++;
+    });
+  });
+
+  bimbinganKelompok.forEach(bk => {
+    (bk.siswaIds || []).forEach(id => {
+      const act = getSiswaActivity(id);
+      if (bk.bidang === 'Pribadi') act.pribadi++;
+      else if (bk.bidang === 'Karir') act.karir++;
+      else if (bk.bidang === 'Akademik') act.akademik++;
+      else if (bk.bidang === 'Sosial') act.sosial++;
+      act.total++;
+    });
+  });
+
+  konsultasi.forEach(ks => {
+    const act = getSiswaActivity(ks.siswaId);
+    if (ks.layanan === 'Pribadi') act.pribadi++;
+    else if (ks.layanan === 'Karir') act.karir++;
+    else if (ks.layanan === 'Akademik') act.akademik++;
+    else if (ks.layanan === 'Sosial') act.sosial++;
     act.total++;
   });
 
@@ -7629,6 +7631,650 @@ export default function AnalisisView({ siswa, konseling, homeVisit, pelanggaran,
 }
 
 
+==================== FILE: src/components/BimbinganKelompokView.tsx ====================
+import React, { useState } from 'react';
+import {
+  Plus,
+  Search,
+  Edit2,
+  Trash2,
+  X,
+  Users,
+  User,
+  Check,
+  BookOpen
+} from 'lucide-react';
+import { Siswa, BimbinganKelompok, Settings } from '../types.ts';
+import {
+  collection,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+  serverTimestamp
+} from 'firebase/firestore';
+import { db, OperationType, handleFirestoreError } from '../lib/firebase.ts';
+import { cn } from '../lib/utils.ts';
+import { format } from 'date-fns';
+import { id as idID } from 'date-fns/locale';
+
+interface BimbinganKelompokViewProps {
+  bimbinganKelompok: BimbinganKelompok[];
+  siswa: Siswa[];
+  settings: Settings;
+}
+
+export default function BimbinganKelompokView({
+  bimbinganKelompok,
+  siswa,
+  settings
+}: BimbinganKelompokViewProps) {
+  const [showForm, setShowForm] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedBidang, setSelectedBidang] = useState('Semua');
+  const [selectedKelasFilter, setSelectedKelasFilter] = useState('Semua');
+  const [editingItem, setEditingItem] = useState<BimbinganKelompok | null>(null);
+
+  // Form State
+  const activeGuru = settings.guru_nama || settings.guru1_nama || 'Jundi Jundulloh, S.Pd';
+  const [tanggal, setTanggal] = useState(format(new Date(), 'yyyy-MM-dd'));
+  const [topik, setTopik] = useState('');
+  const [bidang, setBidang] = useState('');
+  const [teknik, setTeknik] = useState('Diskusi Kelompok');
+  const [kelasKelompok, setKelasKelompok] = useState('Lintas Kelas');
+  const [siswaIds, setSiswaIds] = useState<string[]>([]);
+  const [memberSearch, setMemberSearch] = useState('');
+  const [memberKelas, setMemberKelas] = useState('Semua');
+  const [guru, setGuru] = useState(activeGuru);
+  const [keterangan, setKeterangan] = useState('');
+  const [tindaklanjut, setTindaklanjut] = useState('');
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+
+  const classes = Array.from(new Set(siswa.map(s => s.kelas))).sort();
+
+  const resetForm = () => {
+    setTanggal(format(new Date(), 'yyyy-MM-dd'));
+    setTopik('');
+    setBidang('');
+    setTeknik('Diskusi Kelompok');
+    setKelasKelompok('Lintas Kelas');
+    setSiswaIds([]);
+    setMemberSearch('');
+    setMemberKelas('Semua');
+    setGuru(activeGuru);
+    setKeterangan('');
+    setTindaklanjut('');
+    setEditingItem(null);
+    setShowForm(false);
+  };
+
+  const toggleMember = (id: string) => {
+    setSiswaIds(prev =>
+      prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
+    );
+  };
+
+  const selectAllInMemberKelas = () => {
+    const candidates = siswa
+      .filter(s => memberKelas === 'Semua' || s.kelas === memberKelas)
+      .map(s => s.id);
+    setSiswaIds(prev => Array.from(new Set([...prev, ...candidates])));
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tanggal || !topik.trim() || !bidang || !teknik || !keterangan.trim()) {
+      alert('Tanggal, topik bimbingan, bidang, teknik, dan catatan pelaksanaan wajib diisi!');
+      return;
+    }
+    if (siswaIds.length < 2) {
+      alert('Pilih minimal 2 siswa peserta untuk layanan bimbingan kelompok!');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const payload = {
+        tanggal,
+        topik: topik.trim(),
+        bidang,
+        teknik,
+        kelas: kelasKelompok,
+        siswaIds,
+        guru,
+        keterangan: keterangan.trim(),
+        tindaklanjut: tindaklanjut.trim()
+      };
+
+      if (editingItem) {
+        await updateDoc(doc(db, 'bimbingankelompok', editingItem.id), {
+          ...payload,
+          updatedAt: serverTimestamp()
+        });
+      } else {
+        await addDoc(collection(db, 'bimbingankelompok'), {
+          ...payload,
+          createdAt: serverTimestamp()
+        });
+      }
+      resetForm();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'bimbingankelompok');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleEdit = (item: BimbinganKelompok) => {
+    setEditingItem(item);
+    setTanggal(item.tanggal);
+    setTopik(item.topik);
+    setBidang(item.bidang);
+    setTeknik(item.teknik);
+    setKelasKelompok(item.kelas || 'Lintas Kelas');
+    setSiswaIds(item.siswaIds || []);
+    setGuru(item.guru);
+    setKeterangan(item.keterangan);
+    setTindaklanjut(item.tindaklanjut || '');
+    setShowForm(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDelete = async () => {
+    if (!deleteId) return;
+    setIsSubmitting(true);
+    try {
+      await deleteDoc(doc(db, 'bimbingankelompok', deleteId));
+      setDeleteId(null);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `bimbingankelompok/${deleteId}`);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const filteredMemberCandidates = siswa.filter(s => {
+    const matchesKelas = memberKelas === 'Semua' || s.kelas === memberKelas;
+    const matchesSearch =
+      s.nama.toLowerCase().includes(memberSearch.toLowerCase()) ||
+      s.kelas.toLowerCase().includes(memberSearch.toLowerCase());
+    return matchesKelas && matchesSearch;
+  });
+
+  const filteredRecords = bimbinganKelompok.filter(item => {
+    const participants = (item.siswaIds || [])
+      .map(id => siswa.find(s => s.id === id))
+      .filter((s): s is Siswa => Boolean(s));
+
+    const matchesSearch =
+      item.topik.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      item.keterangan.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      item.teknik.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      participants.some(p => p.nama.toLowerCase().includes(searchTerm.toLowerCase()));
+
+    const matchesBidang = selectedBidang === 'Semua' || item.bidang === selectedBidang;
+    const matchesKelas =
+      selectedKelasFilter === 'Semua' ||
+      item.kelas === selectedKelasFilter ||
+      participants.some(p => p.kelas === selectedKelasFilter);
+
+    return matchesSearch && matchesBidang && matchesKelas;
+  });
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Bimbingan Kelompok</h1>
+          <p className="text-slate-500 text-sm mt-1">
+            Layanan bimbingan berbasis dinamika kelompok untuk pengembangan pribadi, sosial, belajar, dan karir.
+          </p>
+        </div>
+        <button
+          onClick={() => {
+            resetForm();
+            setShowForm(true);
+          }}
+          className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-indigo-100 whitespace-nowrap shrink-0"
+        >
+          <Plus className="w-4 h-4" /> Tambah Bimbingan Kelompok
+        </button>
+      </div>
+
+      {showForm && (
+        <div className="bg-white p-6 md:p-8 rounded-2xl shadow-xl border border-indigo-100">
+          <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-100">
+            <div>
+              <h2 className="font-bold text-xl text-slate-800">
+                {editingItem ? 'Edit Catatan Bimbingan Kelompok' : 'Catat Sesi Bimbingan Kelompok'}
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Lengkapi topik bahasan, teknik bimbingan, daftar anggota kelompok, dan evaluasi.
+              </p>
+            </div>
+            <button onClick={resetForm} className="text-slate-400 hover:text-slate-600 transition-colors p-1">
+              <X className="w-6 h-6" />
+            </button>
+          </div>
+
+          <form onSubmit={handleSave} className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="md:col-span-2 lg:col-span-3 space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">
+                  Topik / Materi Bimbingan
+                </label>
+                <input
+                  type="text"
+                  value={topik}
+                  onChange={(e) => setTopik(e.target.value)}
+                  placeholder="Contoh: Manajemen Waktu Belajar, Etika Pergaulan, Perencanaan Karir..."
+                  className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all font-medium"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Tanggal</label>
+                <input
+                  type="date"
+                  value={tanggal}
+                  onChange={(e) => setTanggal(e.target.value)}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all font-medium"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Bidang Bimbingan</label>
+                <select
+                  value={bidang}
+                  onChange={(e) => setBidang(e.target.value)}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all font-medium"
+                >
+                  <option value="">-- Pilih Bidang --</option>
+                  <option>Pribadi</option>
+                  <option>Sosial</option>
+                  <option>Akademik</option>
+                  <option>Karir</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Teknik Layanan</label>
+                <select
+                  value={teknik}
+                  onChange={(e) => setTeknik(e.target.value)}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all font-medium"
+                >
+                  <option>Diskusi Kelompok</option>
+                  <option>Sosiodrama</option>
+                  <option>Psikodrama</option>
+                  <option>Simulasi / Games</option>
+                  <option>Brainstorming</option>
+                  <option>Homeroom</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Kelompok / Sasaran Kelas</label>
+                <select
+                  value={kelasKelompok}
+                  onChange={(e) => setKelasKelompok(e.target.value)}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all font-medium"
+                >
+                  <option value="Lintas Kelas">Lintas Kelas</option>
+                  {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
+                </select>
+              </div>
+
+              <div className="md:col-span-1 lg:col-span-2 space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Pemimpin Kelompok (Guru BK)</label>
+                <input
+                  type="text"
+                  readOnly
+                  value={guru}
+                  className="w-full p-3 bg-slate-100 border border-slate-200 rounded-xl font-bold text-slate-700 cursor-not-allowed"
+                />
+              </div>
+            </div>
+
+            {/* Pemilih Peserta Kelompok */}
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-800">Anggota Kelompok</h3>
+                  <p className="text-xs text-slate-500">Pilih siswa yang menjadi anggota kelompok pada sesi ini.</p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs font-bold text-indigo-700 tabular-nums">
+                    {siswaIds.length} siswa dipilih
+                  </span>
+                  {memberKelas !== 'Semua' && (
+                    <button
+                      type="button"
+                      onClick={selectAllInMemberKelas}
+                      className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 transition-colors whitespace-nowrap"
+                    >
+                      Pilih Semua {memberKelas}
+                    </button>
+                  )}
+                  {siswaIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSiswaIds([])}
+                      className="text-xs font-semibold text-rose-600 hover:text-rose-700 px-2 py-1 rounded-lg hover:bg-rose-50 transition-colors"
+                    >
+                      Kosongkan
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {siswaIds.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {siswaIds.map(id => {
+                    const s = siswa.find(item => item.id === id);
+                    if (!s) return null;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => toggleMember(id)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-indigo-200 text-indigo-800 rounded-lg text-xs font-semibold hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 transition-colors"
+                      >
+                        <span>{s.nama} ({s.kelas})</span>
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row gap-3">
+                <div className="relative flex-1">
+                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <input
+                    type="text"
+                    value={memberSearch}
+                    onChange={(e) => setMemberSearch(e.target.value)}
+                    placeholder="Cari nama siswa..."
+                    className="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <select
+                  value={memberKelas}
+                  onChange={(e) => setMemberKelas(e.target.value)}
+                  className="px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="Semua">Semua Kelas</option>
+                  {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
+                </select>
+              </div>
+
+              <div className="max-h-52 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pr-1">
+                {filteredMemberCandidates.map(s => {
+                  const selected = siswaIds.includes(s.id);
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => toggleMember(s.id)}
+                      className={cn(
+                        "flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition-all text-xs",
+                        selected
+                          ? "bg-indigo-50 border-indigo-400 text-indigo-900 font-bold"
+                          : "bg-white border-slate-200 text-slate-700 hover:border-slate-300"
+                      )}
+                    >
+                      <span className="truncate">
+                        {s.nama} <span className="text-slate-400 font-normal">· {s.kelas}</span>
+                      </span>
+                      <span
+                        className={cn(
+                          "w-4 h-4 rounded flex items-center justify-center shrink-0 border",
+                          selected ? "bg-indigo-600 border-indigo-600 text-white" : "border-slate-300 bg-white"
+                        )}
+                      >
+                        {selected && <Check className="w-3 h-3" />}
+                      </span>
+                    </button>
+                  );
+                })}
+                {filteredMemberCandidates.length === 0 && (
+                  <div className="col-span-full py-6 text-center text-xs text-slate-400">
+                    Tidak ada siswa yang sesuai pencarian.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">
+                Pelaksanaan & Dinamika Kelompok
+              </label>
+              <textarea
+                value={keterangan}
+                onChange={(e) => setKeterangan(e.target.value)}
+                placeholder="Ringkasan jalannya kegiatan, partisipasi anggota, dan kesimpulan kelompok..."
+                className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all font-medium min-h-32"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">
+                Evaluasi & Tindak Lanjut
+              </label>
+              <textarea
+                value={tindaklanjut}
+                onChange={(e) => setTindaklanjut(e.target.value)}
+                placeholder="Rencana evaluasi lanjutan atau jadwal pertemuan berikutnya..."
+                className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all font-medium min-h-24"
+              />
+            </div>
+
+            <div>
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-8 py-3 rounded-xl font-bold shadow-lg shadow-indigo-100 transition-all active:scale-95"
+              >
+                {editingItem ? 'Simpan Perubahan' : 'Simpan Bimbingan Kelompok'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* List & Filter */}
+      <div className="bg-white rounded-2xl shadow-xs border border-slate-200 overflow-hidden">
+        <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4">
+          <div className="flex flex-col sm:flex-row gap-3 flex-1">
+            <div className="relative flex-1 sm:max-w-md">
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <input
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Cari topik, teknik, atau nama peserta..."
+                className="w-full pl-11 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-sm font-medium"
+              />
+            </div>
+            <select
+              value={selectedBidang}
+              onChange={(e) => setSelectedBidang(e.target.value)}
+              className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-sm font-bold text-slate-600"
+            >
+              <option value="Semua">Semua Bidang</option>
+              <option value="Pribadi">Pribadi</option>
+              <option value="Sosial">Sosial</option>
+              <option value="Akademik">Akademik</option>
+              <option value="Karir">Karir</option>
+            </select>
+            <select
+              value={selectedKelasFilter}
+              onChange={(e) => setSelectedKelasFilter(e.target.value)}
+              className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-sm font-bold text-slate-600"
+            >
+              <option value="Semua">Semua Kelas</option>
+              {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
+            </select>
+          </div>
+          <div className="text-xs font-bold text-slate-400 uppercase tracking-widest tabular-nums">
+            {filteredRecords.length} Kegiatan Tercatat
+          </div>
+        </div>
+
+        <div className="p-6 grid grid-cols-1 xl:grid-cols-2 gap-6">
+          {filteredRecords.map((item) => {
+            const participants = (item.siswaIds || [])
+              .map(id => siswa.find(s => s.id === id))
+              .filter((s): s is Siswa => Boolean(s));
+            const sessionDate = new Date(item.tanggal);
+
+            return (
+              <div
+                key={item.id}
+                className="bg-white border border-slate-200 rounded-2xl shadow-xs hover:shadow-md transition-all flex flex-col overflow-hidden"
+              >
+                <div className="p-5 flex-1 space-y-4">
+                  <div className="flex justify-between items-start gap-4">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div className="bg-indigo-50 text-indigo-600 p-2.5 rounded-xl shrink-0">
+                        <Users className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="font-bold text-slate-900 text-base leading-snug">{item.topik}</h3>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {item.kelas || 'Lintas Kelas'} · {participants.length} Peserta
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-xs text-slate-400">{format(sessionDate, 'eeee', { locale: idID })}</p>
+                      <p className="font-bold text-slate-700 text-sm tabular-nums">
+                        {format(sessionDate, 'dd MMM yyyy', { locale: idID })}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 border-y border-slate-100 py-2.5">
+                    <span className="font-bold text-indigo-700">{item.bidang}</span>
+                    <span aria-hidden="true" className="text-slate-300">·</span>
+                    <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
+                      <BookOpen className="w-3.5 h-3.5 text-slate-500" /> {item.teknik}
+                    </span>
+                    <span aria-hidden="true" className="text-slate-300">·</span>
+                    <span className="inline-flex items-center gap-1 text-slate-500">
+                      <User className="w-3.5 h-3.5" /> {item.guru}
+                    </span>
+                  </div>
+
+                  {participants.length > 0 && (
+                    <div className="space-y-1">
+                      <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Daftar Anggota</p>
+                      <p className="text-xs text-slate-600 leading-relaxed line-clamp-2">
+                        {participants.map(p => `${p.nama} (${p.kelas})`).join(', ')}
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="space-y-1">
+                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Pelaksanaan & Dinamika</p>
+                    <p className="text-slate-600 text-sm leading-relaxed whitespace-pre-line">{item.keterangan}</p>
+                  </div>
+
+                  {item.tindaklanjut ? (
+                    <div className="p-4 bg-indigo-50/60 rounded-xl border border-indigo-100 space-y-1">
+                      <p className="text-xs font-bold text-indigo-700 uppercase tracking-wider">Evaluasi & Tindak Lanjut</p>
+                      <p className="text-indigo-950 text-sm font-semibold leading-relaxed">{item.tindaklanjut}</p>
+                    </div>
+                  ) : (
+                    <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl text-center">
+                      <p className="text-slate-400 text-xs italic">Belum ada tindak lanjut dicatat</p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="bg-slate-50 px-4 py-2.5 flex justify-end gap-2 border-t border-slate-100">
+                  <button
+                    onClick={() => handleEdit(item)}
+                    className="p-2 text-indigo-500 hover:text-indigo-700 hover:bg-white rounded-lg transition-all"
+                    title="Edit"
+                  >
+                    <Edit2 className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => setDeleteId(item.id)}
+                    className="p-2 text-rose-500 hover:text-rose-700 hover:bg-white rounded-lg transition-all"
+                    title="Hapus"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+
+          {filteredRecords.length === 0 && (
+            <div className="col-span-full py-20 text-center space-y-3">
+              <p className="text-slate-400 italic text-sm">Belum ada catatan bimbingan kelompok yang sesuai</p>
+              <button
+                type="button"
+                onClick={() => {
+                  resetForm();
+                  setShowForm(true);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-xl text-xs font-bold transition-colors"
+              >
+                <Plus className="w-4 h-4" /> Catat Bimbingan Kelompok Pertama
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Delete Modal */}
+      {deleteId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
+            onClick={() => !isSubmitting && setDeleteId(null)}
+          />
+          <div className="relative bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
+            <div className="p-6 bg-rose-50 border-b border-rose-100">
+              <div className="flex items-center gap-3 text-rose-600">
+                <Trash2 className="w-6 h-6" />
+                <h3 className="font-black text-lg uppercase tracking-tight">Konfirmasi Hapus</h3>
+              </div>
+            </div>
+            <div className="p-8 space-y-6">
+              <p className="text-slate-600 leading-relaxed">
+                Apakah Anda yakin ingin menghapus catatan bimbingan kelompok ini? Tindakan ini tidak dapat dibatalkan.
+              </p>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setDeleteId(null)}
+                  disabled={isSubmitting}
+                  className="flex-1 px-4 py-3 rounded-xl font-bold text-slate-500 bg-slate-100 hover:bg-slate-200 transition-all"
+                >
+                  Batal
+                </button>
+                <button
+                  onClick={handleDelete}
+                  disabled={isSubmitting}
+                  className="flex-1 px-4 py-3 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-lg shadow-rose-200 transition-all flex items-center justify-center gap-2"
+                >
+                  {isSubmitting ? 'Menghapus...' : 'Ya, Hapus'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+
 ==================== FILE: src/components/BkLogo.tsx ====================
 import React from 'react';
 
@@ -7783,6 +8429,7 @@ export default function BkLogo({ className = "w-10 h-10", size, ...props }: BkLo
 import React from 'react';
 import { 
   Users, 
+  UsersRound,
   MessageCircle, 
   Home, 
   AlertTriangle, 
@@ -7790,7 +8437,7 @@ import {
   TrendingUp,
   UserCheck
 } from 'lucide-react';
-import { Siswa, Konseling, HomeVisit, Pelanggaran, Keterlambatan } from '../types.ts';
+import { Siswa, Konseling, BimbinganKelompok, Konsultasi, HomeVisit, Pelanggaran, Keterlambatan } from '../types.ts';
 import { 
   BarChart, 
   Bar, 
@@ -7805,15 +8452,19 @@ import {
 interface DashboardProps {
   siswa: Siswa[];
   konseling: Konseling[];
+  bimbinganKelompok: BimbinganKelompok[];
+  konsultasi: Konsultasi[];
   homeVisit: HomeVisit[];
   pelanggaran: Pelanggaran[];
   keterlambatan: Keterlambatan[];
 }
 
-export default function Dashboard({ siswa, konseling, homeVisit, pelanggaran, keterlambatan }: DashboardProps) {
+export default function Dashboard({ siswa, konseling, bimbinganKelompok, konsultasi, homeVisit, pelanggaran, keterlambatan }: DashboardProps) {
   const stats = [
     { label: 'Total Siswa', value: siswa.length, icon: Users, color: 'indigo' },
     { label: 'Konseling', value: konseling.length, icon: MessageCircle, color: 'blue' },
+    { label: 'Bimbingan Kelompok', value: bimbinganKelompok.length, icon: UsersRound, color: 'violet' },
+    { label: 'Konsultasi', value: konsultasi.length, icon: UserCheck, color: 'teal' },
     { label: 'Home Visit', value: homeVisit.length, icon: Home, color: 'emerald' },
     { label: 'Pelanggaran', value: pelanggaran.length, icon: AlertTriangle, color: 'rose' },
     { label: 'Terlambat', value: keterlambatan.length, icon: AlertCircle, color: 'orange' },
@@ -7821,6 +8472,8 @@ export default function Dashboard({ siswa, konseling, homeVisit, pelanggaran, ke
 
   const chartData = [
     { name: 'Konseling', value: konseling.length, color: '#3b82f6' },
+    { name: 'Bimb. Kel.', value: bimbinganKelompok.length, color: '#6366f1' },
+    { name: 'Konsultasi', value: konsultasi.length, color: '#0d9488' },
     { name: 'Home Visit', value: homeVisit.length, color: '#10b981' },
     { name: 'Pelanggaran', value: pelanggaran.length, color: '#f43f5e' },
     { name: 'Terlambat', value: keterlambatan.length, color: '#f97316' },
@@ -7847,19 +8500,19 @@ export default function Dashboard({ siswa, konseling, homeVisit, pelanggaran, ke
         </div>
         <div className="flex items-center gap-2 bg-white px-4 py-2 rounded-xl shadow-xs border border-slate-200">
           <UserCheck className="w-5 h-5 text-indigo-600" />
-          <span className="text-sm font-semibold text-slate-700">{siswa.length} Siswa Terdaftar</span>
+          <span className="text-sm font-semibold text-slate-700 tabular-nums">{siswa.length} Siswa Terdaftar</span>
         </div>
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
         {stats.map((stat) => (
-          <div key={stat.label} className="bg-white p-6 rounded-2xl shadow-xs border border-slate-100 hover:shadow-md transition-shadow group">
-            <div className={`p-3 rounded-xl inline-flex mb-4 transition-colors bg-${stat.color}-50 text-${stat.color}-600 group-hover:bg-${stat.color}-600 group-hover:text-white`}>
-              <stat.icon className="w-6 h-6" />
+          <div key={stat.label} className="bg-white p-5 rounded-2xl shadow-xs border border-slate-100 hover:shadow-md transition-shadow group">
+            <div className={`p-3 rounded-xl inline-flex mb-3 transition-colors bg-${stat.color}-50 text-${stat.color}-600 group-hover:bg-${stat.color}-600 group-hover:text-white`}>
+              <stat.icon className="w-5 h-5" />
             </div>
-            <p className="text-slate-500 text-xs font-bold uppercase tracking-wider">{stat.label}</p>
-            <p className="text-3xl font-black text-slate-900 mt-1">{stat.value}</p>
+            <p className="text-slate-500 text-[11px] font-bold uppercase tracking-wider leading-tight">{stat.label}</p>
+            <p className="text-2xl font-black text-slate-900 mt-1 tabular-nums">{stat.value}</p>
           </div>
         ))}
       </div>
@@ -9170,9 +9823,10 @@ import {
   Trash2, 
   X,
   MessageSquare,
-  Calendar,
   User,
-  CheckCircle
+  Users,
+  CheckCircle,
+  Check
 } from 'lucide-react';
 import { Siswa, Konseling, Settings } from '../types.ts';
 import { 
@@ -9201,7 +9855,11 @@ export default function KonselingView({ konseling, siswa, settings }: KonselingV
 
   // Form State
   const activeGuru = settings.guru_nama || settings.guru1_nama || 'Jundi Jundulloh, S.Pd';
+  const [jenis, setJenis] = useState<'Individu' | 'Kelompok'>('Individu');
   const [siswaId, setSiswaId] = useState('');
+  const [siswaIds, setSiswaIds] = useState<string[]>([]);
+  const [memberSearch, setMemberSearch] = useState('');
+  const [memberKelas, setMemberKelas] = useState('Semua');
   const [tanggal, setTanggal] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [layanan, setLayanan] = useState('');
   const [guru, setGuru] = useState(activeGuru);
@@ -9211,8 +9869,17 @@ export default function KonselingView({ konseling, siswa, settings }: KonselingV
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
+  const [selectedKelas, setSelectedKelas] = useState<string>('Semua');
+  const [selectedJenis, setSelectedJenis] = useState<'Semua' | 'Individu' | 'Kelompok'>('Semua');
+
+  const classes = Array.from(new Set(siswa.map(s => s.kelas))).sort();
+
   const resetForm = () => {
+    setJenis('Individu');
     setSiswaId('');
+    setSiswaIds([]);
+    setMemberSearch('');
+    setMemberKelas('Semua');
     setTanggal(format(new Date(), 'yyyy-MM-dd'));
     setLayanan('');
     setGuru(activeGuru);
@@ -9222,34 +9889,51 @@ export default function KonselingView({ konseling, siswa, settings }: KonselingV
     setShowForm(false);
   };
 
+  const toggleMember = (id: string) => {
+    setSiswaIds(prev =>
+      prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
+    );
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!siswaId || !tanggal || !layanan || !guru || !keterangan) {
-      alert('Semua field wajib diisi!');
+    const targetIds = jenis === 'Kelompok' ? siswaIds : (siswaId ? [siswaId] : []);
+
+    if (jenis === 'Individu' && !siswaId) {
+      alert('Silakan pilih siswa untuk konseling individu!');
+      return;
+    }
+    if (jenis === 'Kelompok' && targetIds.length < 2) {
+      alert('Untuk konseling kelompok, pilih minimal 2 siswa peserta!');
+      return;
+    }
+    if (!tanggal || !layanan || !guru || !keterangan.trim()) {
+      alert('Tanggal, jenis layanan, guru, dan catatan konseling wajib diisi!');
       return;
     }
 
     setIsDeleting(true);
     try {
+      const payload = {
+        jenis,
+        siswaId: targetIds[0],
+        siswaIds: targetIds,
+        tanggal,
+        layanan,
+        guru,
+        keterangan: keterangan.trim(),
+        tindaklanjut: tindaklanjut.trim(),
+      };
+
       if (editingKonseling) {
         const docRef = doc(db, 'konseling', editingKonseling.id);
         await updateDoc(docRef, {
-          siswaId,
-          tanggal,
-          layanan,
-          guru,
-          keterangan,
-          tindaklanjut,
+          ...payload,
           updatedAt: serverTimestamp()
         });
       } else {
         await addDoc(collection(db, 'konseling'), {
-          siswaId,
-          tanggal,
-          layanan,
-          guru,
-          keterangan,
-          tindaklanjut,
+          ...payload,
           createdAt: serverTimestamp()
         });
       }
@@ -9262,8 +9946,11 @@ export default function KonselingView({ konseling, siswa, settings }: KonselingV
   };
 
   const handleEdit = (k: Konseling) => {
+    const kJenis: 'Individu' | 'Kelompok' = k.jenis === 'Kelompok' || (k.siswaIds && k.siswaIds.length > 1) ? 'Kelompok' : 'Individu';
     setEditingKonseling(k);
-    setSiswaId(k.siswaId);
+    setJenis(kJenis);
+    setSiswaId(k.siswaId || '');
+    setSiswaIds(k.siswaIds && k.siswaIds.length > 0 ? k.siswaIds : (k.siswaId ? [k.siswaId] : []));
     setTanggal(k.tanggal);
     setLayanan(k.layanan);
     setGuru(k.guru);
@@ -9287,21 +9974,34 @@ export default function KonselingView({ konseling, siswa, settings }: KonselingV
     }
   };
 
-  const [selectedKelas, setSelectedKelas] = useState<string>('Semua');
+  const filteredMemberCandidates = siswa.filter(s => {
+    const matchesKelas = memberKelas === 'Semua' || s.kelas === memberKelas;
+    const matchesSearch = s.nama.toLowerCase().includes(memberSearch.toLowerCase()) ||
+                          s.kelas.toLowerCase().includes(memberSearch.toLowerCase());
+    return matchesKelas && matchesSearch;
+  });
 
-  const classes = Array.from(new Set(siswa.map(s => s.kelas))).sort();
+  const getParticipantList = (k: Konseling): Siswa[] => {
+    const ids = k.siswaIds && k.siswaIds.length > 0 ? k.siswaIds : (k.siswaId ? [k.siswaId] : []);
+    return ids.map(id => siswa.find(s => s.id === id)).filter((s): s is Siswa => Boolean(s));
+  };
 
   const filteredKonseling = konseling.filter(k => {
-    const targetSiswa = siswa.find(s => s.id === k.siswaId);
-    if (!targetSiswa) return false;
-    
-    const matchesSearch = targetSiswa.nama.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                          k.layanan.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          k.guru.toLowerCase().includes(searchTerm.toLowerCase());
-    
-    const matchesKelas = selectedKelas === 'Semua' || targetSiswa.kelas === selectedKelas;
+    const participants = getParticipantList(k);
+    if (participants.length === 0) return false;
 
-    return matchesSearch && matchesKelas;
+    const kJenis: 'Individu' | 'Kelompok' = k.jenis === 'Kelompok' || participants.length > 1 ? 'Kelompok' : 'Individu';
+    const matchesJenis = selectedJenis === 'Semua' || kJenis === selectedJenis;
+
+    const matchesSearch =
+      participants.some(p => p.nama.toLowerCase().includes(searchTerm.toLowerCase())) ||
+      k.layanan.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      k.guru.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      k.keterangan.toLowerCase().includes(searchTerm.toLowerCase());
+
+    const matchesKelas = selectedKelas === 'Semua' || participants.some(p => p.kelas === selectedKelas);
+
+    return matchesJenis && matchesSearch && matchesKelas;
   });
 
   return (
@@ -9309,78 +10009,220 @@ export default function KonselingView({ konseling, siswa, settings }: KonselingV
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Layanan Konseling</h1>
-          <p className="text-slate-500 text-sm mt-1">Dokumentasi sesi bimbingan konseling siswa.</p>
+          <p className="text-slate-500 text-sm mt-1">Dokumentasi sesi konseling individu maupun konseling kelompok siswa.</p>
         </div>
         <button 
           onClick={() => { resetForm(); setShowForm(true); }}
-          className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-blue-100"
+          className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-blue-100 whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4" /> Tambah Sesi
         </button>
       </div>
 
       {showForm && (
-        <div className="bg-white p-8 rounded-2xl shadow-xl border border-blue-100 relative overflow-hidden">
-          <div className="absolute top-0 left-0 w-full h-1 bg-blue-600" />
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="font-bold text-xl text-slate-800">{editingKonseling ? 'Edit Sesi Konseling' : 'Catat Sesi Konseling Baru'}</h2>
-            <button onClick={resetForm} className="text-slate-400 hover:text-slate-600 transition-colors">
+        <div className="bg-white p-6 md:p-8 rounded-2xl shadow-xl border border-blue-100 relative overflow-hidden">
+          <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-100">
+            <div>
+              <h2 className="font-bold text-xl text-slate-800">{editingKonseling ? 'Edit Sesi Konseling' : 'Catat Sesi Konseling Baru'}</h2>
+              <p className="text-xs text-slate-500 mt-0.5">Pilih jenis konseling individu atau kelompok beserta bidang layanannya.</p>
+            </div>
+            <button onClick={resetForm} className="text-slate-400 hover:text-slate-600 transition-colors p-1">
               <X className="w-6 h-6" />
             </button>
           </div>
           
-          <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Pilih Siswa</label>
-              <select 
-                value={siswaId} onChange={(e) => setSiswaId(e.target.value)}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all font-medium"
-              >
-                <option value="">-- Pilih Siswa --</option>
-                {siswa.map(s => <option key={s.id} value={s.id}>{s.nama} ({s.kelas})</option>)}
-              </select>
+          <form onSubmit={handleSave} className="space-y-6">
+            {/* Jenis Konseling Selector: Individu vs Kelompok */}
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Jenis Sesi Konseling</label>
+              <div className="grid grid-cols-2 gap-3 max-w-md">
+                <button
+                  type="button"
+                  onClick={() => setJenis('Individu')}
+                  className={cn(
+                    "flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl font-bold text-sm border transition-all whitespace-nowrap",
+                    jenis === 'Individu'
+                      ? "bg-blue-600 text-white border-blue-600 shadow-sm"
+                      : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                  )}
+                >
+                  <User className="w-4 h-4" />
+                  Konseling Individu
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setJenis('Kelompok')}
+                  className={cn(
+                    "flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl font-bold text-sm border transition-all whitespace-nowrap",
+                    jenis === 'Kelompok'
+                      ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                      : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                  )}
+                >
+                  <Users className="w-4 h-4" />
+                  Konseling Kelompok
+                </button>
+              </div>
             </div>
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Tanggal</label>
-              <input 
-                type="date"
-                value={tanggal} onChange={(e) => setTanggal(e.target.value)}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all font-medium"
-              />
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {jenis === 'Individu' ? (
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Pilih Siswa</label>
+                  <select 
+                    value={siswaId} onChange={(e) => setSiswaId(e.target.value)}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all font-medium"
+                  >
+                    <option value="">-- Pilih Siswa --</option>
+                    {siswa.map(s => <option key={s.id} value={s.id}>{s.nama} ({s.kelas})</option>)}
+                  </select>
+                </div>
+              ) : null}
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Tanggal</label>
+                <input 
+                  type="date"
+                  value={tanggal} onChange={(e) => setTanggal(e.target.value)}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all font-medium"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Bidang Layanan</label>
+                <select 
+                  value={layanan} onChange={(e) => setLayanan(e.target.value)}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all font-medium"
+                >
+                  <option value="">-- Pilih Bidang --</option>
+                  <option>Pribadi</option>
+                  <option>Sosial</option>
+                  <option>Akademik</option>
+                  <option>Karir</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Guru Pembimbing</label>
+                <input 
+                  type="text"
+                  readOnly
+                  value={guru}
+                  className="w-full p-3 bg-slate-100 border border-slate-200 rounded-xl font-bold text-slate-700 cursor-not-allowed"
+                />
+              </div>
             </div>
+
+            {/* Multi-Student Picker for Konseling Kelompok */}
+            {jenis === 'Kelompok' && (
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-800">Peserta Konseling Kelompok</h3>
+                    <p className="text-xs text-slate-500">Pilih minimal 2 siswa yang mengikuti sesi konseling kelompok.</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-indigo-700 tabular-nums">
+                      {siswaIds.length} siswa dipilih
+                    </span>
+                    {siswaIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSiswaIds([])}
+                        className="text-xs font-semibold text-rose-600 hover:text-rose-700 px-2 py-1 rounded-lg hover:bg-rose-50 transition-colors"
+                      >
+                        Kosongkan
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {siswaIds.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {siswaIds.map(id => {
+                      const s = siswa.find(item => item.id === id);
+                      if (!s) return null;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => toggleMember(id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-indigo-200 text-indigo-800 rounded-lg text-xs font-semibold hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 transition-colors"
+                          title="Klik untuk hapus dari peserta"
+                        >
+                          <span>{s.nama} ({s.kelas})</span>
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <input
+                      type="text"
+                      value={memberSearch}
+                      onChange={(e) => setMemberSearch(e.target.value)}
+                      placeholder="Cari nama siswa peserta..."
+                      className="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                  <select
+                    value={memberKelas}
+                    onChange={(e) => setMemberKelas(e.target.value)}
+                    className="px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="Semua">Semua Kelas</option>
+                    {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
+                  </select>
+                </div>
+
+                <div className="max-h-52 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pr-1">
+                  {filteredMemberCandidates.map(s => {
+                    const selected = siswaIds.includes(s.id);
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => toggleMember(s.id)}
+                        className={cn(
+                          "flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition-all text-xs",
+                          selected
+                            ? "bg-indigo-50 border-indigo-400 text-indigo-900 font-bold"
+                            : "bg-white border-slate-200 text-slate-700 hover:border-slate-300"
+                        )}
+                      >
+                        <span className="truncate">{s.nama} <span className="text-slate-400 font-normal">· {s.kelas}</span></span>
+                        <span className={cn(
+                          "w-4 h-4 rounded flex items-center justify-center shrink-0 border",
+                          selected ? "bg-indigo-600 border-indigo-600 text-white" : "border-slate-300 bg-white"
+                        )}>
+                          {selected && <Check className="w-3 h-3" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {filteredMemberCandidates.length === 0 && (
+                    <div className="col-span-full py-6 text-center text-xs text-slate-400">
+                      Tidak ada siswa yang sesuai pencarian.
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
             <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Jenis Layanan</label>
-              <select 
-                value={layanan} onChange={(e) => setLayanan(e.target.value)}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all font-medium"
-              >
-                <option value="">-- Pilih Layanan --</option>
-                <option>Pribadi</option>
-                <option>Sosial</option>
-                <option>Akademik</option>
-                <option>Karir</option>
-              </select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Guru Pembimbing</label>
-              <input 
-                type="text"
-                readOnly
-                value={guru}
-                className="w-full p-3 bg-slate-100 border border-slate-200 rounded-xl font-bold text-slate-700 cursor-not-allowed"
-              />
-            </div>
-            
-            <div className="md:col-span-2 lg:col-span-3 space-y-1">
               <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Catatan Konseling</label>
               <textarea 
                 value={keterangan} onChange={(e) => setKeterangan(e.target.value)}
-                placeholder="Detail permasalahan dan diskusi..." 
+                placeholder="Detail permasalahan, dinamika sesi, dan hasil diskusi..." 
                 className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all font-medium min-h-32"
               />
             </div>
 
-            <div className="md:col-span-2 lg:col-span-3 space-y-1">
+            <div className="space-y-1">
               <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Tindak Lanjut / Rekomendasi</label>
               <textarea 
                 value={tindaklanjut} onChange={(e) => setTindaklanjut(e.target.value)}
@@ -9389,12 +10231,13 @@ export default function KonselingView({ konseling, siswa, settings }: KonselingV
               />
             </div>
             
-            <div className="md:col-span-2 lg:col-span-3 mt-2">
+            <div>
               <button 
                 type="submit"
-                className="bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-xl font-bold shadow-lg shadow-blue-100 transition-all active:scale-95"
+                disabled={isDeleting}
+                className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-8 py-3 rounded-xl font-bold shadow-lg shadow-blue-100 transition-all active:scale-95"
               >
-                 {editingKonseling ? 'Simpan Perubahan' : 'Simpan Catatan Konseling'}
+                {editingKonseling ? 'Simpan Perubahan' : 'Simpan Catatan Konseling'}
               </button>
             </div>
           </form>
@@ -9403,14 +10246,14 @@ export default function KonselingView({ konseling, siswa, settings }: KonselingV
 
       {/* Grid of Cards */}
       <div className="bg-white rounded-2xl shadow-xs border border-slate-200 overflow-hidden">
-         <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-col md:flex-row justify-between items-center gap-4">
-          <div className="flex flex-col md:flex-row gap-4 w-full md:w-auto flex-1">
-            <div className="relative flex-1 md:max-w-md">
+        <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4">
+          <div className="flex flex-col sm:flex-row gap-3 flex-1">
+            <div className="relative flex-1 sm:max-w-md">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <input 
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Cari berdasarkan nama siswa atau layanan..." 
+                placeholder="Cari berdasarkan nama siswa, layanan, atau catatan..." 
                 className="w-full pl-11 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all text-sm font-medium"
               />
             </div>
@@ -9422,71 +10265,105 @@ export default function KonselingView({ konseling, siswa, settings }: KonselingV
               <option value="Semua">Semua Kelas</option>
               {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
             </select>
+
+            <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-xl shrink-0">
+              {(['Semua', 'Individu', 'Kelompok'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setSelectedJenis(tab)}
+                  className={cn(
+                    "px-3 py-1.5 text-xs font-bold rounded-lg transition-all whitespace-nowrap",
+                    selectedJenis === tab
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  )}
+                >
+                  {tab}
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="text-xs font-bold text-slate-400 uppercase tracking-widest">{filteredKonseling.length} Sesi Tercatat</div>
+          <div className="text-xs font-bold text-slate-400 uppercase tracking-widest tabular-nums">{filteredKonseling.length} Sesi Tercatat</div>
         </div>
 
         <div className="p-6 grid grid-cols-1 xl:grid-cols-2 gap-6">
           {filteredKonseling.map((k) => {
-            const targetSiswa = siswa.find(s => s.id === k.siswaId);
-            if (!targetSiswa) return null;
-            
+            const participants = getParticipantList(k);
+            if (participants.length === 0) return null;
+
+            const isKelompok = k.jenis === 'Kelompok' || participants.length > 1;
             const sessionDate = new Date(k.tanggal);
 
             return (
-              <div key={k.id} className="bg-white border border-slate-100 rounded-2xl shadow-xs hover:shadow-md transition-all group overflow-hidden flex flex-col">
+              <div key={k.id} className="bg-white border border-slate-200 rounded-2xl shadow-xs hover:shadow-md transition-all group overflow-hidden flex flex-col">
                 <div className="p-5 flex-1 space-y-4">
-                  <div className="flex justify-between items-start">
-                    <div className="flex items-center gap-3">
-                      <div className="bg-blue-50 p-2 rounded-lg">
-                        <MessageSquare className="w-5 h-5 text-blue-600" />
+                  <div className="flex justify-between items-start gap-4">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div className={cn("p-2.5 rounded-xl shrink-0", isKelompok ? "bg-indigo-50 text-indigo-600" : "bg-blue-50 text-blue-600")}>
+                        {isKelompok ? <Users className="w-5 h-5" /> : <MessageSquare className="w-5 h-5" />}
                       </div>
-                      <div>
-                        <h3 className="font-bold text-slate-800">{targetSiswa.nama}</h3>
-                        <p className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">{targetSiswa.kelas}</p>
+                      <div className="min-w-0">
+                        {isKelompok ? (
+                          <>
+                            <h3 className="font-bold text-slate-900">
+                              Konseling Kelompok ({participants.length} Siswa)
+                            </h3>
+                            <p className="text-slate-500 text-xs mt-0.5 line-clamp-2">
+                              {participants.map(p => `${p.nama} (${p.kelas})`).join(', ')}
+                            </p>
+                          </>
+                        ) : (
+                          <>
+                            <h3 className="font-bold text-slate-900 truncate">{participants[0].nama}</h3>
+                            <p className="text-slate-500 text-xs font-medium">{participants[0].kelas}</p>
+                          </>
+                        )}
                       </div>
                     </div>
-                    <div className="text-right">
-                      <p className="text-[10px] font-bold text-slate-400 uppercase">{format(sessionDate, 'eeee', { locale: idID })}</p>
-                      <p className="font-bold text-slate-700 text-sm">{format(sessionDate, 'dd MMM yyyy', { locale: idID })}</p>
+                    <div className="text-right shrink-0">
+                      <p className="text-xs text-slate-400">{format(sessionDate, 'eeee', { locale: idID })}</p>
+                      <p className="font-bold text-slate-700 text-sm tabular-nums">{format(sessionDate, 'dd MMM yyyy', { locale: idID })}</p>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
-                    <span className="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
-                      <CheckCircle className="w-3 h-3" /> {k.layanan}
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 border-y border-slate-100 py-2.5">
+                    <span className={cn("font-bold", isKelompok ? "text-indigo-700" : "text-blue-700")}>
+                      {isKelompok ? 'Kelompok' : 'Individu'}
                     </span>
-                    <span className="bg-slate-100 text-slate-600 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
-                      <User className="w-3 h-3" /> {k.guru}
+                    <span aria-hidden="true" className="text-slate-300">·</span>
+                    <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
+                      <CheckCircle className="w-3.5 h-3.5 text-emerald-600" /> {k.layanan}
+                    </span>
+                    <span aria-hidden="true" className="text-slate-300">·</span>
+                    <span className="inline-flex items-center gap-1 text-slate-500">
+                      <User className="w-3.5 h-3.5" /> {k.guru}
                     </span>
                   </div>
 
-                  <div className="space-y-2">
-                    <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Catatan:</p>
-                    <p className="text-slate-600 text-sm leading-relaxed line-clamp-3">{k.keterangan}</p>
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Catatan Sesi</p>
+                    <p className="text-slate-600 text-sm leading-relaxed whitespace-pre-line">{k.keterangan}</p>
                   </div>
 
                   {k.tindaklanjut ? (
-                    <div className="mt-4 p-4 bg-blue-50/50 rounded-2xl border-2 border-dashed border-blue-100 space-y-2 group-hover:bg-blue-50 transition-colors">
-                      <div className="flex items-center gap-2">
-                        <div className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
-                        <p className="text-xs font-black text-blue-600 uppercase tracking-widest">Rencana Tindak Lanjut:</p>
-                      </div>
-                      <p className="text-blue-800 text-sm font-bold leading-relaxed">{k.tindaklanjut}</p>
+                    <div className="p-4 bg-blue-50/60 rounded-xl border border-blue-100 space-y-1">
+                      <p className="text-xs font-bold text-blue-700 uppercase tracking-wider">Rencana Tindak Lanjut</p>
+                      <p className="text-blue-900 text-sm font-semibold leading-relaxed">{k.tindaklanjut}</p>
                     </div>
                   ) : (
-                    <div className="mt-4 p-4 bg-slate-50 border border-slate-100 border-dashed rounded-2xl text-center">
-                      <p className="text-slate-400 text-[10px] font-bold uppercase tracking-widest italic">Belum ada tindak lanjut dicatat</p>
+                    <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl text-center">
+                      <p className="text-slate-400 text-xs italic">Belum ada tindak lanjut dicatat</p>
                     </div>
                   )}
                 </div>
 
-                <div className="bg-slate-50 p-3 flex justify-end gap-2 border-t border-slate-100">
-                  <button onClick={() => handleEdit(k)} className="p-2 text-indigo-400 hover:text-indigo-600 hover:bg-white rounded-lg transition-all" title="Edit">
-                    <Edit2 className="w-3.5 h-3.5" />
+                <div className="bg-slate-50 px-4 py-2.5 flex justify-end gap-2 border-t border-slate-100">
+                  <button onClick={() => handleEdit(k)} className="p-2 text-indigo-500 hover:text-indigo-700 hover:bg-white rounded-lg transition-all" title="Edit">
+                    <Edit2 className="w-4 h-4" />
                   </button>
-                  <button onClick={() => setDeleteId(k.id)} className="p-2 text-rose-400 hover:text-rose-600 hover:bg-white rounded-lg transition-all" title="Hapus">
-                    <Trash2 className="w-3.5 h-3.5" />
+                  <button onClick={() => setDeleteId(k.id)} className="p-2 text-rose-500 hover:text-rose-700 hover:bg-white rounded-lg transition-all" title="Hapus">
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               </div>
@@ -9499,6 +10376,7 @@ export default function KonselingView({ konseling, siswa, settings }: KonselingV
           )}
         </div>
       </div>
+
       {/* Delete Confirmation Modal */}
       {deleteId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -9528,6 +10406,544 @@ export default function KonselingView({ konseling, siswa, settings }: KonselingV
                   className="flex-1 px-4 py-3 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-lg shadow-rose-200 transition-all flex items-center justify-center gap-2 font-sans"
                 >
                   {isDeleting ? 'Menghapus...' : 'Ya, Hapus'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+==================== FILE: src/components/KonsultasiView.tsx ====================
+import React, { useState } from 'react';
+import {
+  Plus,
+  Search,
+  Edit2,
+  Trash2,
+  X,
+  UserCheck,
+  User,
+  Phone
+} from 'lucide-react';
+import { Siswa, Konsultasi, Settings } from '../types.ts';
+import {
+  collection,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+  serverTimestamp
+} from 'firebase/firestore';
+import { db, OperationType, handleFirestoreError } from '../lib/firebase.ts';
+import { format } from 'date-fns';
+import { id as idID } from 'date-fns/locale';
+
+interface KonsultasiViewProps {
+  konsultasi: Konsultasi[];
+  siswa: Siswa[];
+  settings: Settings;
+}
+
+const PERAN_OPTIONS: Konsultasi['peranKonsulti'][] = [
+  'Orang Tua / Wali',
+  'Wali Kelas',
+  'Guru Mata Pelajaran',
+  'Pimpinan Sekolah',
+  'Lainnya'
+];
+
+export default function KonsultasiView({
+  konsultasi,
+  siswa,
+  settings
+}: KonsultasiViewProps) {
+  const [showForm, setShowForm] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedPeran, setSelectedPeran] = useState('Semua');
+  const [selectedKelas, setSelectedKelas] = useState('Semua');
+  const [editingItem, setEditingItem] = useState<Konsultasi | null>(null);
+
+  // Form State
+  const activeGuru = settings.guru_nama || settings.guru1_nama || 'Jundi Jundulloh, S.Pd';
+  const [formKelasFilter, setFormKelasFilter] = useState('Semua');
+  const [siswaId, setSiswaId] = useState('');
+  const [tanggal, setTanggal] = useState(format(new Date(), 'yyyy-MM-dd'));
+  const [konsultiNama, setKonsultiNama] = useState('');
+  const [peranKonsulti, setPeranKonsulti] = useState<Konsultasi['peranKonsulti']>('Orang Tua / Wali');
+  const [kontakKonsulti, setKontakKonsulti] = useState('');
+  const [layanan, setLayanan] = useState('');
+  const [topik, setTopik] = useState('');
+  const [guru, setGuru] = useState(activeGuru);
+  const [keterangan, setKeterangan] = useState('');
+  const [tindaklanjut, setTindaklanjut] = useState('');
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+
+  const classes = Array.from(new Set(siswa.map(s => s.kelas))).sort();
+
+  const resetForm = () => {
+    setFormKelasFilter('Semua');
+    setSiswaId('');
+    setTanggal(format(new Date(), 'yyyy-MM-dd'));
+    setKonsultiNama('');
+    setPeranKonsulti('Orang Tua / Wali');
+    setKontakKonsulti('');
+    setLayanan('');
+    setTopik('');
+    setGuru(activeGuru);
+    setKeterangan('');
+    setTindaklanjut('');
+    setEditingItem(null);
+    setShowForm(false);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!siswaId || !tanggal || !konsultiNama.trim() || !peranKonsulti || !layanan || !topik.trim() || !keterangan.trim()) {
+      alert('Siswa, tanggal, nama & peran konsulti, bidang, topik, dan hasil konsultasi wajib diisi!');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const payload = {
+        siswaId,
+        tanggal,
+        konsultiNama: konsultiNama.trim(),
+        peranKonsulti,
+        kontakKonsulti: kontakKonsulti.trim(),
+        layanan,
+        topik: topik.trim(),
+        guru,
+        keterangan: keterangan.trim(),
+        tindaklanjut: tindaklanjut.trim()
+      };
+
+      if (editingItem) {
+        await updateDoc(doc(db, 'konsultasi', editingItem.id), {
+          ...payload,
+          updatedAt: serverTimestamp()
+        });
+      } else {
+        await addDoc(collection(db, 'konsultasi'), {
+          ...payload,
+          createdAt: serverTimestamp()
+        });
+      }
+      resetForm();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'konsultasi');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleEdit = (item: Konsultasi) => {
+    setEditingItem(item);
+    setFormKelasFilter('Semua');
+    setSiswaId(item.siswaId);
+    setTanggal(item.tanggal);
+    setKonsultiNama(item.konsultiNama);
+    setPeranKonsulti(item.peranKonsulti);
+    setKontakKonsulti(item.kontakKonsulti || '');
+    setLayanan(item.layanan);
+    setTopik(item.topik);
+    setGuru(item.guru);
+    setKeterangan(item.keterangan);
+    setTindaklanjut(item.tindaklanjut || '');
+    setShowForm(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDelete = async () => {
+    if (!deleteId) return;
+    setIsSubmitting(true);
+    try {
+      await deleteDoc(doc(db, 'konsultasi', deleteId));
+      setDeleteId(null);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `konsultasi/${deleteId}`);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const formSiswaOptions = siswa.filter(
+    s => formKelasFilter === 'Semua' || s.kelas === formKelasFilter
+  );
+
+  const filteredRecords = konsultasi.filter(item => {
+    const targetSiswa = siswa.find(s => s.id === item.siswaId);
+    if (!targetSiswa) return false;
+
+    const matchesSearch =
+      targetSiswa.nama.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      item.konsultiNama.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      item.topik.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      item.keterangan.toLowerCase().includes(searchTerm.toLowerCase());
+
+    const matchesPeran = selectedPeran === 'Semua' || item.peranKonsulti === selectedPeran;
+    const matchesKelas = selectedKelas === 'Semua' || targetSiswa.kelas === selectedKelas;
+
+    return matchesSearch && matchesPeran && matchesKelas;
+  });
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Layanan Konsultasi</h1>
+          <p className="text-slate-500 text-sm mt-1">
+            Dokumentasi konsultasi dengan orang tua, wali kelas, guru mata pelajaran, atau pihak terkait mengenai siswa.
+          </p>
+        </div>
+        <button
+          onClick={() => {
+            resetForm();
+            setShowForm(true);
+          }}
+          className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-teal-100 whitespace-nowrap shrink-0"
+        >
+          <Plus className="w-4 h-4" /> Tambah Konsultasi
+        </button>
+      </div>
+
+      {showForm && (
+        <div className="bg-white p-6 md:p-8 rounded-2xl shadow-xl border border-teal-100">
+          <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-100">
+            <div>
+              <h2 className="font-bold text-xl text-slate-800">
+                {editingItem ? 'Edit Catatan Konsultasi' : 'Catat Sesi Konsultasi Baru'}
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Catat identitas konsulti (pihak yang berkonsultasi), siswa terkait, pokok bahasan, dan kesepakatan.
+              </p>
+            </div>
+            <button onClick={resetForm} className="text-slate-400 hover:text-slate-600 transition-colors p-1">
+              <X className="w-6 h-6" />
+            </button>
+          </div>
+
+          <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Filter Kelas Siswa</label>
+              <select
+                value={formKelasFilter}
+                onChange={(e) => setFormKelasFilter(e.target.value)}
+                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
+              >
+                <option value="Semua">Semua Kelas</option>
+                {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Siswa Terkait</label>
+              <select
+                value={siswaId}
+                onChange={(e) => setSiswaId(e.target.value)}
+                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
+              >
+                <option value="">-- Pilih Siswa --</option>
+                {formSiswaOptions.map(s => (
+                  <option key={s.id} value={s.id}>{s.nama} ({s.kelas})</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Tanggal Konsultasi</label>
+              <input
+                type="date"
+                value={tanggal}
+                onChange={(e) => setTanggal(e.target.value)}
+                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Nama Konsulti (Pihak Bertanya)</label>
+              <input
+                type="text"
+                value={konsultiNama}
+                onChange={(e) => setKonsultiNama(e.target.value)}
+                placeholder="Nama Orang Tua / Wali Kelas / Guru..."
+                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Peran Konsulti</label>
+              <select
+                value={peranKonsulti}
+                onChange={(e) => setPeranKonsulti(e.target.value as Konsultasi['peranKonsulti'])}
+                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
+              >
+                {PERAN_OPTIONS.map(opt => (
+                  <option key={opt} value={opt}>{opt}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">No. HP / Kontak (Opsional)</label>
+              <input
+                type="text"
+                value={kontakKonsulti}
+                onChange={(e) => setKontakKonsulti(e.target.value)}
+                placeholder="08xxxxxxxxxx"
+                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Bidang Layanan</label>
+              <select
+                value={layanan}
+                onChange={(e) => setLayanan(e.target.value)}
+                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
+              >
+                <option value="">-- Pilih Bidang --</option>
+                <option>Pribadi</option>
+                <option>Sosial</option>
+                <option>Akademik</option>
+                <option>Karir</option>
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Topik / Hal yang Dikonsultasikan</label>
+              <input
+                type="text"
+                value={topik}
+                onChange={(e) => setTopik(e.target.value)}
+                placeholder="Contoh: Penurunan nilai, kehadiran, adaptasi kelas..."
+                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Konsultan (Guru BK)</label>
+              <input
+                type="text"
+                readOnly
+                value={guru}
+                className="w-full p-3 bg-slate-100 border border-slate-200 rounded-xl font-bold text-slate-700 cursor-not-allowed"
+              />
+            </div>
+
+            <div className="md:col-span-2 lg:col-span-3 space-y-1">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Hasil Pembahasan Konsultasi</label>
+              <textarea
+                value={keterangan}
+                onChange={(e) => setKeterangan(e.target.value)}
+                placeholder="Uraian kondisi siswa, masukan dari pihak konsulti, dan saran/pendampingan yang disepakati..."
+                className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium min-h-32"
+              />
+            </div>
+
+            <div className="md:col-span-2 lg:col-span-3 space-y-1">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Kesepakatan & Tindak Lanjut</label>
+              <textarea
+                value={tindaklanjut}
+                onChange={(e) => setTindaklanjut(e.target.value)}
+                placeholder="Langkah konkret yang dilakukan bersama orang tua / wali kelas / guru..."
+                className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium min-h-24"
+              />
+            </div>
+
+            <div className="md:col-span-2 lg:col-span-3">
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white px-8 py-3 rounded-xl font-bold shadow-lg shadow-teal-100 transition-all active:scale-95"
+              >
+                {editingItem ? 'Simpan Perubahan' : 'Simpan Catatan Konsultasi'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* List & Filter */}
+      <div className="bg-white rounded-2xl shadow-xs border border-slate-200 overflow-hidden">
+        <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4">
+          <div className="flex flex-col sm:flex-row gap-3 flex-1">
+            <div className="relative flex-1 sm:max-w-md">
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <input
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Cari siswa, nama konsulti, atau topik..."
+                className="w-full pl-11 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all text-sm font-medium"
+              />
+            </div>
+            <select
+              value={selectedPeran}
+              onChange={(e) => setSelectedPeran(e.target.value)}
+              className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all text-sm font-bold text-slate-600"
+            >
+              <option value="Semua">Semua Peran Konsulti</option>
+              {PERAN_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+            </select>
+            <select
+              value={selectedKelas}
+              onChange={(e) => setSelectedKelas(e.target.value)}
+              className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all text-sm font-bold text-slate-600"
+            >
+              <option value="Semua">Semua Kelas</option>
+              {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
+            </select>
+          </div>
+          <div className="text-xs font-bold text-slate-400 uppercase tracking-widest tabular-nums">
+            {filteredRecords.length} Konsultasi Tercatat
+          </div>
+        </div>
+
+        <div className="p-6 grid grid-cols-1 xl:grid-cols-2 gap-6">
+          {filteredRecords.map((item) => {
+            const targetSiswa = siswa.find(s => s.id === item.siswaId);
+            if (!targetSiswa) return null;
+            const sessionDate = new Date(item.tanggal);
+
+            return (
+              <div
+                key={item.id}
+                className="bg-white border border-slate-200 rounded-2xl shadow-xs hover:shadow-md transition-all flex flex-col overflow-hidden"
+              >
+                <div className="p-5 flex-1 space-y-4">
+                  <div className="flex justify-between items-start gap-4">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div className="bg-teal-50 text-teal-600 p-2.5 rounded-xl shrink-0">
+                        <UserCheck className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="font-bold text-slate-900 leading-snug">{item.topik}</h3>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Siswa: <span className="font-semibold text-slate-700">{targetSiswa.nama}</span> ({targetSiswa.kelas})
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-xs text-slate-400">{format(sessionDate, 'eeee', { locale: idID })}</p>
+                      <p className="font-bold text-slate-700 text-sm tabular-nums">
+                        {format(sessionDate, 'dd MMM yyyy', { locale: idID })}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 border-y border-slate-100 py-2.5">
+                    <span className="font-bold text-teal-700">{item.peranKonsulti}</span>
+                    <span aria-hidden="true" className="text-slate-300">·</span>
+                    <span className="font-semibold text-slate-800">{item.konsultiNama}</span>
+                    {item.kontakKonsulti && (
+                      <>
+                        <span aria-hidden="true" className="text-slate-300">·</span>
+                        <span className="inline-flex items-center gap-1 text-slate-500 tabular-nums">
+                          <Phone className="w-3 h-3" /> {item.kontakKonsulti}
+                        </span>
+                      </>
+                    )}
+                    <span aria-hidden="true" className="text-slate-300">·</span>
+                    <span className="text-slate-600 font-medium">{item.layanan}</span>
+                    <span aria-hidden="true" className="text-slate-300">·</span>
+                    <span className="inline-flex items-center gap-1 text-slate-500">
+                      <User className="w-3.5 h-3.5" /> {item.guru}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1">
+                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Hasil Pembahasan</p>
+                    <p className="text-slate-600 text-sm leading-relaxed whitespace-pre-line">{item.keterangan}</p>
+                  </div>
+
+                  {item.tindaklanjut ? (
+                    <div className="p-4 bg-teal-50/60 rounded-xl border border-teal-100 space-y-1">
+                      <p className="text-xs font-bold text-teal-700 uppercase tracking-wider">Kesepakatan & Tindak Lanjut</p>
+                      <p className="text-teal-950 text-sm font-semibold leading-relaxed">{item.tindaklanjut}</p>
+                    </div>
+                  ) : (
+                    <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl text-center">
+                      <p className="text-slate-400 text-xs italic">Belum ada tindak lanjut dicatat</p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="bg-slate-50 px-4 py-2.5 flex justify-end gap-2 border-t border-slate-100">
+                  <button
+                    onClick={() => handleEdit(item)}
+                    className="p-2 text-indigo-500 hover:text-indigo-700 hover:bg-white rounded-lg transition-all"
+                    title="Edit"
+                  >
+                    <Edit2 className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => setDeleteId(item.id)}
+                    className="p-2 text-rose-500 hover:text-rose-700 hover:bg-white rounded-lg transition-all"
+                    title="Hapus"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+
+          {filteredRecords.length === 0 && (
+            <div className="col-span-full py-20 text-center space-y-3">
+              <p className="text-slate-400 italic text-sm">Belum ada catatan konsultasi yang sesuai</p>
+              <button
+                type="button"
+                onClick={() => {
+                  resetForm();
+                  setShowForm(true);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-teal-50 text-teal-700 hover:bg-teal-100 rounded-xl text-xs font-bold transition-colors"
+              >
+                <Plus className="w-4 h-4" /> Catat Konsultasi Pertama
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Delete Modal */}
+      {deleteId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
+            onClick={() => !isSubmitting && setDeleteId(null)}
+          />
+          <div className="relative bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
+            <div className="p-6 bg-rose-50 border-b border-rose-100">
+              <div className="flex items-center gap-3 text-rose-600">
+                <Trash2 className="w-6 h-6" />
+                <h3 className="font-black text-lg uppercase tracking-tight">Konfirmasi Hapus</h3>
+              </div>
+            </div>
+            <div className="p-8 space-y-6">
+              <p className="text-slate-600 leading-relaxed">
+                Apakah Anda yakin ingin menghapus catatan konsultasi ini? Tindakan ini tidak dapat dibatalkan.
+              </p>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setDeleteId(null)}
+                  disabled={isSubmitting}
+                  className="flex-1 px-4 py-3 rounded-xl font-bold text-slate-500 bg-slate-100 hover:bg-slate-200 transition-all"
+                >
+                  Batal
+                </button>
+                <button
+                  onClick={handleDelete}
+                  disabled={isSubmitting}
+                  className="flex-1 px-4 py-3 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-lg shadow-rose-200 transition-all flex items-center justify-center gap-2"
+                >
+                  {isSubmitting ? 'Menghapus...' : 'Ya, Hapus'}
                 </button>
               </div>
             </div>
@@ -9977,7 +11393,7 @@ import {
   ShieldCheck,
   CheckCircle2
 } from 'lucide-react';
-import { Settings, Siswa, Konseling, HomeVisit, Pelanggaran, Keterlambatan } from '../types.ts';
+import { Settings, Siswa, Konseling, BimbinganKelompok, Konsultasi, HomeVisit, Pelanggaran, Keterlambatan } from '../types.ts';
 import { 
   doc, 
   setDoc, 
@@ -9992,6 +11408,8 @@ interface SettingsViewProps {
   settings: Settings;
   siswa: Siswa[];
   konseling: Konseling[];
+  bimbinganKelompok: BimbinganKelompok[];
+  konsultasi: Konsultasi[];
   homeVisit: HomeVisit[];
   pelanggaran: Pelanggaran[];
   keterlambatan: Keterlambatan[];
@@ -10002,6 +11420,8 @@ export default function SettingsView({
   settings, 
   siswa, 
   konseling, 
+  bimbinganKelompok,
+  konsultasi,
   homeVisit, 
   pelanggaran, 
   keterlambatan, 
@@ -10013,7 +11433,7 @@ export default function SettingsView({
   const [confirmText, setConfirmText] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const totalCatatan = konseling.length + homeVisit.length + pelanggaran.length + keterlambatan.length;
+  const totalCatatan = konseling.length + bimbinganKelompok.length + konsultasi.length + homeVisit.length + pelanggaran.length + keterlambatan.length;
 
   const handleSaveSettings = async () => {
     setIsSaving(true);
@@ -10042,10 +11462,28 @@ export default function SettingsView({
     csvContent += "\n";
 
     // KONSELING
-    csvContent += "=== DATA KONSELING ===\nSiswa,Tanggal,Layanan,Guru,Keterangan,Tindak Lanjut\n";
+    csvContent += "=== DATA KONSELING ===\nJenis,Siswa,Tanggal,Layanan,Guru,Keterangan,Tindak Lanjut\n";
     konseling.forEach(k => {
-      const s = siswa.find(item => item.id === k.siswaId)?.nama || k.siswaId;
-      csvContent += `${escape(s)},${escape(k.tanggal)},${escape(k.layanan)},${escape(k.guru)},${escape(k.keterangan)},${escape(k.tindaklanjut)}\n`;
+      const ids = k.siswaIds && k.siswaIds.length > 0 ? k.siswaIds : (k.siswaId ? [k.siswaId] : []);
+      const names = ids.map(id => siswa.find(item => item.id === id)?.nama || id).join('; ');
+      const jenis = k.jenis || (ids.length > 1 ? 'Kelompok' : 'Individu');
+      csvContent += `${escape(jenis)},${escape(names)},${escape(k.tanggal)},${escape(k.layanan)},${escape(k.guru)},${escape(k.keterangan)},${escape(k.tindaklanjut)}\n`;
+    });
+    csvContent += "\n";
+
+    // BIMBINGAN KELOMPOK
+    csvContent += "=== DATA BIMBINGAN KELOMPOK ===\nTopik,Tanggal,Bidang,Teknik,Sasaran Kelas,Peserta,Guru,Pelaksanaan,Tindak Lanjut\n";
+    bimbinganKelompok.forEach(bk => {
+      const names = (bk.siswaIds || []).map(id => siswa.find(item => item.id === id)?.nama || id).join('; ');
+      csvContent += `${escape(bk.topik)},${escape(bk.tanggal)},${escape(bk.bidang)},${escape(bk.teknik)},${escape(bk.kelas || 'Lintas Kelas')},${escape(names)},${escape(bk.guru)},${escape(bk.keterangan)},${escape(bk.tindaklanjut)}\n`;
+    });
+    csvContent += "\n";
+
+    // KONSULTASI
+    csvContent += "=== DATA KONSULTASI ===\nSiswa,Tanggal,Nama Konsulti,Peran,Kontak,Bidang,Topik,Guru,Hasil,Tindak Lanjut\n";
+    konsultasi.forEach(ks => {
+      const s = siswa.find(item => item.id === ks.siswaId)?.nama || ks.siswaId;
+      csvContent += `${escape(s)},${escape(ks.tanggal)},${escape(ks.konsultiNama)},${escape(ks.peranKonsulti)},${escape(ks.kontakKonsulti || '')},${escape(ks.layanan)},${escape(ks.topik)},${escape(ks.guru)},${escape(ks.keterangan)},${escape(ks.tindaklanjut)}\n`;
     });
     csvContent += "\n";
 
@@ -10087,7 +11525,7 @@ export default function SettingsView({
     setIsDeleting(true);
     try {
       // PERHATIKAN: 'siswa' sengaja DIKECUALIKAN agar data master siswa tetap utuh & aman!
-      const collections = ['konseling', 'homevisit', 'pelanggaran', 'keterlambatan'];
+      const collections = ['konseling', 'bimbingankelompok', 'konsultasi', 'homevisit', 'pelanggaran', 'keterlambatan'];
       let totalDeleted = 0;
       for (const colName of collections) {
         const querySnapshot = await getDocs(collection(db, colName));
@@ -10184,12 +11622,12 @@ export default function SettingsView({
 
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 flex items-center justify-between">
                 <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Catatan Konseling, HV & Pelanggaran</p>
-                  <p className="text-2xl font-black text-slate-800">{totalCatatan}</p>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Seluruh Catatan Layanan BK</p>
+                  <p className="text-2xl font-black text-slate-800 tabular-nums">{totalCatatan}</p>
                 </div>
                 <div className="text-right">
                   <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Data Siswa Terdaftar</p>
-                  <p className="text-2xl font-black text-emerald-700">{siswa.length}</p>
+                  <p className="text-2xl font-black text-emerald-700 tabular-nums">{siswa.length}</p>
                 </div>
               </div>
             </div>
@@ -10230,16 +11668,16 @@ export default function SettingsView({
             </div>
           </div>
 
-          <div className="grid md:grid-cols-2 gap-4 pt-2">
-            {/* Opsi 1: Proyek Lengkap */}
+          <div className="grid md:grid-cols-3 gap-4 pt-2">
+            {/* Opsi 1: Proyek Lengkap ZIP */}
             <div className="bg-white/5 border border-white/10 rounded-2xl p-5 hover:border-indigo-400/50 transition-all flex flex-col justify-between">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <h3 className="font-bold text-base text-white flex items-center gap-2">
-                    📦 Proyek Penuh (Full Project)
+                    📦 Proyek Penuh (ZIP)
                   </h3>
                   <span className="text-[10px] bg-emerald-500/20 text-emerald-300 font-bold px-2 py-0.5 rounded-md border border-emerald-500/30">
-                    Direkomendasikan
+                    Siap Pakai
                   </span>
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
@@ -10252,33 +11690,59 @@ export default function SettingsView({
                   download="bk-mudaspa-vscode-project.zip"
                   className="w-full inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 px-4 rounded-xl shadow-lg shadow-indigo-600/30 transition-all text-sm"
                 >
-                  <Download className="w-4 h-4" /> Unduh Proyek Lengkap (.ZIP)
+                  <Download className="w-4 h-4" /> Unduh File ZIP (.zip)
                 </a>
               </div>
             </div>
 
-            {/* Opsi 2: Modul Home Visit Foto Saja */}
+            {/* Opsi 2: Script Otomatis (setup-project.js) */}
             <div className="bg-white/5 border border-white/10 rounded-2xl p-5 hover:border-indigo-400/50 transition-all flex flex-col justify-between">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <h3 className="font-bold text-base text-white flex items-center gap-2">
-                    📸 Update Home Visit + Foto
+                    ⚡ Script Otomatis (.js)
                   </h3>
-                  <span className="text-[10px] bg-cyan-500/20 text-cyan-300 font-bold px-2 py-0.5 rounded-md border border-cyan-500/30">
-                    3 File Utama
+                  <span className="text-[10px] bg-amber-500/20 text-amber-300 font-bold px-2 py-0.5 rounded-md border border-amber-500/30">
+                    1 Perintah
                   </span>
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Hanya file fitur dokumentasi foto kunjungan rumah: <code className="text-indigo-300 font-mono text-[11px]">HomeVisitView.tsx</code>, <code className="text-indigo-300 font-mono text-[11px]">imageCompressor.ts</code>, dan <code className="text-indigo-300 font-mono text-[11px]">types.ts</code>.
+                  Cukup letakkan file ini di folder baru di komputer, jalankan <code className="text-amber-300 font-mono text-[11px]">node setup-project.js</code>, seluruh 33 file dan struktur folder akan otomatis terbuat 100%!
                 </p>
               </div>
               <div className="mt-5">
                 <a
-                  href="/homevisit-photo-update.zip"
-                  download="homevisit-photo-update.zip"
-                  className="w-full inline-flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-400/30 font-bold py-3 px-4 rounded-xl transition-all text-sm"
+                  href="/setup-project.js"
+                  download="setup-project.js"
+                  className="w-full inline-flex items-center justify-center gap-2 bg-amber-600 hover:bg-amber-500 text-white font-bold py-3 px-4 rounded-xl shadow-lg shadow-amber-600/30 transition-all text-sm"
                 >
-                  <Download className="w-4 h-4" /> Unduh Update Home Visit (.ZIP)
+                  <Download className="w-4 h-4" /> Unduh setup-project.js
+                </a>
+              </div>
+            </div>
+
+            {/* Opsi 3: Satu File Teks Lengkap */}
+            <div className="bg-white/5 border border-white/10 rounded-2xl p-5 hover:border-indigo-400/50 transition-all flex flex-col justify-between">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-base text-white flex items-center gap-2">
+                    📄 Berkas Kode Teks (.txt)
+                  </h3>
+                  <span className="text-[10px] bg-cyan-500/20 text-cyan-300 font-bold px-2 py-0.5 rounded-md border border-cyan-500/30">
+                    Semua Kodingan
+                  </span>
+                </div>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Satu berkas dokumen teks lengkap berisi seluruh file kodingan proyek dengan header pemisah yang rapi. Bisa langsung dibuka di VS Code atau Notepad.
+                </p>
+              </div>
+              <div className="mt-5">
+                <a
+                  href="/SEMUA_KODE_PROYEK.txt"
+                  download="SEMUA_KODE_PROYEK.txt"
+                  className="w-full inline-flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-400/30 font-bold py-3 px-4 rounded-xl transition-all text-sm"
+                >
+                  <Download className="w-4 h-4" /> Unduh SEMUA_KODE_PROYEK.txt
                 </a>
               </div>
             </div>
@@ -10357,7 +11821,7 @@ export default function SettingsView({
                   </div>
 
                   <p className="text-slate-600 text-sm leading-relaxed">
-                    Tindakan ini akan menghapus permanen sebanyak <span className="font-bold text-rose-600">{totalCatatan} catatan</span> (Konseling, Home Visit, Pelanggaran, dan Keterlambatan).
+                    Tindakan ini akan menghapus permanen sebanyak <span className="font-bold text-rose-600">{totalCatatan} catatan</span> (Konseling, Bimbingan Kelompok, Konsultasi, Home Visit, Pelanggaran, dan Keterlambatan).
                   </p>
                 </div>
 
@@ -10405,8 +11869,10 @@ import React from 'react';
 import { 
   LayoutDashboard, 
   Users, 
+  UsersRound,
   AlertTriangle, 
   MessageCircle, 
+  UserCheck,
   Home, 
   AlertCircle, 
   Settings as SettingsIcon, 
@@ -10418,7 +11884,7 @@ import {
 import { cn } from '../lib/utils.ts';
 import BkLogo from './BkLogo.tsx';
 
-type Page = 'dashboard' | 'siswa' | 'pelanggaran' | 'konseling' | 'homevisit' | 'keterlambatan' | 'pengaturan' | 'analisis' | 'tindaklanjut';
+type Page = 'dashboard' | 'siswa' | 'pelanggaran' | 'konseling' | 'bimbingankelompok' | 'konsultasi' | 'homevisit' | 'keterlambatan' | 'pengaturan' | 'analisis' | 'tindaklanjut';
 
 interface SidebarProps {
   currentPage: string;
@@ -10432,6 +11898,8 @@ export default function Sidebar({ currentPage, onNavigate, onLogout }: SidebarPr
     { id: 'siswa', label: 'Data Siswa', icon: Users },
     { id: 'pelanggaran', label: 'Pelanggaran', icon: AlertTriangle },
     { id: 'konseling', label: 'Konseling', icon: MessageCircle },
+    { id: 'bimbingankelompok', label: 'Bimbingan Kelompok', icon: UsersRound },
+    { id: 'konsultasi', label: 'Konsultasi', icon: UserCheck },
     { id: 'homevisit', label: 'Home Visit', icon: Home },
     { id: 'tindaklanjut', label: 'Tindak Lanjut', icon: ClipboardCheck },
     { id: 'keterlambatan', label: 'Terlambat', icon: AlertCircle },
@@ -11072,65 +12540,133 @@ export default function SiswaView({ siswa }: SiswaViewProps) {
 ==================== FILE: src/components/TindakLanjutView.tsx ====================
 import React, { useState } from 'react';
 import { 
-  ClipboardCheck, 
   Search, 
   User, 
   Calendar,
   MessageSquare,
+  UsersRound,
+  UserCheck,
   Home,
-  Clock,
   ArrowRight
 } from 'lucide-react';
-import { Siswa, Konseling, HomeVisit } from '../types.ts';
+import { Siswa, Konseling, BimbinganKelompok, Konsultasi, HomeVisit } from '../types.ts';
 import { format } from 'date-fns';
 import { id as idID } from 'date-fns/locale';
 
 interface TindakLanjutViewProps {
   konseling: Konseling[];
+  bimbinganKelompok: BimbinganKelompok[];
+  konsultasi: Konsultasi[];
   homeVisit: HomeVisit[];
   siswa: Siswa[];
 }
 
-export default function TindakLanjutView({ konseling, homeVisit, siswa }: TindakLanjutViewProps) {
+export default function TindakLanjutView({ konseling, bimbinganKelompok, konsultasi, homeVisit, siswa }: TindakLanjutViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
+
+  const getNamaList = (ids: string[]) => {
+    const names = ids
+      .map(id => siswa.find(s => s.id === id))
+      .filter((s): s is Siswa => Boolean(s));
+    if (names.length === 0) return { title: 'Siswa tidak ditemukan', subtitle: '' };
+    if (names.length === 1) return { title: names[0].nama, subtitle: names[0].kelas };
+    return {
+      title: `Kelompok (${names.length} Siswa)`,
+      subtitle: names.map(n => `${n.nama} (${n.kelas})`).join(', ')
+    };
+  };
 
   // Combine and filter follow-ups
   const allFollowUps = [
-    ...konseling.filter(k => k.tindaklanjut).map(k => ({
-      id: k.id,
-      siswaId: k.siswaId,
-      tanggal: k.tanggal,
-      layanan: k.layanan,
-      tipe: 'Konseling' as const,
-      catatan: k.keterangan,
-      tindaklanjut: k.tindaklanjut,
-      guru: k.guru
-    })),
-    ...homeVisit.filter(hv => hv.tindaklanjut).map(hv => ({
-      id: hv.id,
-      siswaId: hv.siswaId,
-      tanggal: hv.tanggal,
-      layanan: hv.layanan,
-      tipe: 'Home Visit' as const,
-      catatan: hv.keterangan,
-      tindaklanjut: hv.tindaklanjut,
-      guru: hv.guru
-    }))
+    ...konseling.filter(k => k.tindaklanjut).map(k => {
+      const ids = k.siswaIds && k.siswaIds.length > 0 ? k.siswaIds : (k.siswaId ? [k.siswaId] : []);
+      const info = getNamaList(ids);
+      const isKelompok = k.jenis === 'Kelompok' || ids.length > 1;
+      return {
+        id: k.id,
+        title: info.title,
+        subtitle: info.subtitle,
+        tanggal: k.tanggal,
+        layanan: k.layanan,
+        tipe: (isKelompok ? 'Konseling Kelompok' : 'Konseling') as 'Konseling' | 'Konseling Kelompok' | 'Bimbingan Kelompok' | 'Konsultasi' | 'Home Visit',
+        catatan: k.keterangan,
+        tindaklanjut: k.tindaklanjut,
+        guru: k.guru
+      };
+    }),
+    ...bimbinganKelompok.filter(bk => bk.tindaklanjut).map(bk => {
+      const info = getNamaList(bk.siswaIds || []);
+      return {
+        id: bk.id,
+        title: bk.topik,
+        subtitle: `${bk.kelas || 'Lintas Kelas'} · ${info.subtitle || `${(bk.siswaIds || []).length} siswa`}`,
+        tanggal: bk.tanggal,
+        layanan: bk.bidang,
+        tipe: 'Bimbingan Kelompok' as const,
+        catatan: bk.keterangan,
+        tindaklanjut: bk.tindaklanjut,
+        guru: bk.guru
+      };
+    }),
+    ...konsultasi.filter(ks => ks.tindaklanjut).map(ks => {
+      const s = siswa.find(item => item.id === ks.siswaId);
+      return {
+        id: ks.id,
+        title: s ? `${s.nama} (${s.kelas})` : 'Siswa tidak ditemukan',
+        subtitle: `Konsulti: ${ks.konsultiNama} (${ks.peranKonsulti}) · Topik: ${ks.topik}`,
+        tanggal: ks.tanggal,
+        layanan: ks.layanan,
+        tipe: 'Konsultasi' as const,
+        catatan: ks.keterangan,
+        tindaklanjut: ks.tindaklanjut,
+        guru: ks.guru
+      };
+    }),
+    ...homeVisit.filter(hv => hv.tindaklanjut).map(hv => {
+      const s = siswa.find(item => item.id === hv.siswaId);
+      return {
+        id: hv.id,
+        title: s ? s.nama : 'Siswa tidak ditemukan',
+        subtitle: s ? s.kelas : '',
+        tanggal: hv.tanggal,
+        layanan: hv.layanan,
+        tipe: 'Home Visit' as const,
+        catatan: hv.keterangan,
+        tindaklanjut: hv.tindaklanjut,
+        guru: hv.guru
+      };
+    })
   ].sort((a, b) => new Date(b.tanggal).getTime() - new Date(a.tanggal).getTime());
 
   const filteredFollowUps = allFollowUps.filter(f => {
-    const targetSiswa = siswa.find(s => s.id === f.siswaId);
-    if (!targetSiswa) return false;
-    return targetSiswa.nama.toLowerCase().includes(searchTerm.toLowerCase()) ||
-           f.tindaklanjut.toLowerCase().includes(searchTerm.toLowerCase());
+    const q = searchTerm.toLowerCase();
+    return (
+      f.title.toLowerCase().includes(q) ||
+      f.subtitle.toLowerCase().includes(q) ||
+      f.tindaklanjut.toLowerCase().includes(q) ||
+      f.tipe.toLowerCase().includes(q)
+    );
   });
+
+  const getIconConfig = (tipe: string) => {
+    switch (tipe) {
+      case 'Home Visit':
+        return { bg: 'bg-emerald-50 text-emerald-600', Icon: Home };
+      case 'Bimbingan Kelompok':
+        return { bg: 'bg-indigo-50 text-indigo-600', Icon: UsersRound };
+      case 'Konsultasi':
+        return { bg: 'bg-teal-50 text-teal-600', Icon: UserCheck };
+      default:
+        return { bg: 'bg-blue-50 text-blue-600', Icon: MessageSquare };
+    }
+  };
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Rencana Tindak Lanjut</h1>
-          <p className="text-slate-500 text-sm mt-1">Daftar seluruh rencana aksi hasil bimbingan dan kunjungan.</p>
+          <p className="text-slate-500 text-sm mt-1">Daftar seluruh rencana aksi hasil konseling, bimbingan kelompok, konsultasi, dan kunjungan.</p>
         </div>
       </div>
 
@@ -11141,56 +12677,60 @@ export default function TindakLanjutView({ konseling, homeVisit, siswa }: Tindak
             <input 
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Cari siswa atau isi tindak lanjut..." 
+              placeholder="Cari siswa, layanan, atau isi tindak lanjut..." 
               className="w-full pl-11 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-sm font-medium"
             />
           </div>
-          <div className="text-xs font-bold text-slate-400 uppercase tracking-widest">{filteredFollowUps.length} Rencana Terpantau</div>
+          <div className="text-xs font-bold text-slate-400 uppercase tracking-widest tabular-nums">{filteredFollowUps.length} Rencana Terpantau</div>
         </div>
 
         <div className="p-6 space-y-4">
           {filteredFollowUps.map((f) => {
-            const s = siswa.find(item => item.id === f.siswaId);
-            if (!s) return null;
+            const { bg, Icon } = getIconConfig(f.tipe);
 
             return (
-              <div key={`${f.tipe}-${f.id}`} className="bg-white border border-slate-100 rounded-2xl p-5 shadow-xs hover:shadow-md transition-all border-l-4 border-l-indigo-500">
+              <div key={`${f.tipe}-${f.id}`} className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs hover:shadow-md transition-all">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                  <div className="flex-1 space-y-3">
-                    <div className="flex items-center gap-3">
-                      <div className={f.tipe === 'Konseling' ? 'bg-blue-50 p-2 rounded-lg' : 'bg-emerald-50 p-2 rounded-lg'}>
-                        {f.tipe === 'Konseling' ? <MessageSquare className="w-5 h-5 text-blue-600" /> : <Home className="w-5 h-5 text-emerald-600" />}
+                  <div className="flex-1 space-y-3 min-w-0">
+                    <div className="flex items-start gap-3">
+                      <div className={`${bg} p-2.5 rounded-xl shrink-0`}>
+                        <Icon className="w-5 h-5" />
                       </div>
-                      <div>
-                        <h3 className="font-bold text-slate-800">{s.nama} <span className="text-slate-400 font-medium text-xs ml-2">({s.kelas})</span></h3>
-                        <div className="flex items-center gap-4 mt-0.5">
-                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">
-                            <Calendar className="w-3 h-3" /> {format(new Date(f.tanggal), 'dd MMM yyyy', { locale: idID })}
+                      <div className="min-w-0">
+                        <h3 className="font-bold text-slate-900">
+                          {f.title}
+                        </h3>
+                        {f.subtitle && (
+                          <p className="text-slate-500 text-xs mt-0.5 line-clamp-2">{f.subtitle}</p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-slate-500">
+                          <span className="font-bold text-indigo-700">{f.tipe}</span>
+                          <span aria-hidden="true" className="text-slate-300">·</span>
+                          <span className="inline-flex items-center gap-1 tabular-nums">
+                            <Calendar className="w-3.5 h-3.5" /> {format(new Date(f.tanggal), 'dd MMM yyyy', { locale: idID })}
                           </span>
-                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">
-                            <User className="w-3 h-3" /> {f.guru}
+                          <span aria-hidden="true" className="text-slate-300">·</span>
+                          <span className="inline-flex items-center gap-1">
+                            <User className="w-3.5 h-3.5" /> {f.guru}
                           </span>
                         </div>
                       </div>
                     </div>
                     
                     <div className="bg-slate-50 p-3 rounded-xl">
-                       <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Hasil Bimbingan:</p>
-                       <p className="text-slate-600 text-sm italic">"{f.catatan}"</p>
+                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Hasil Bimbingan</p>
+                      <p className="text-slate-600 text-sm italic">"{f.catatan}"</p>
                     </div>
                   </div>
 
-                  <div className="hidden lg:block">
-                    <ArrowRight className="w-6 h-6 text-slate-200" />
+                  <div className="hidden lg:block shrink-0">
+                    <ArrowRight className="w-6 h-6 text-slate-300" />
                   </div>
 
                   <div className="flex-1">
-                    <div className="bg-indigo-50 p-4 rounded-xl border border-indigo-100 h-full">
-                       <div className="flex items-center gap-2 mb-2">
-                        <div className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
-                        <p className="text-[10px] font-black text-indigo-600 uppercase tracking-widest">Rencana Tindak Lanjut:</p>
-                       </div>
-                       <p className="text-indigo-900 font-bold text-sm leading-relaxed">{f.tindaklanjut}</p>
+                    <div className="bg-indigo-50/70 p-4 rounded-xl border border-indigo-100 h-full">
+                      <p className="text-[10px] font-black text-indigo-700 uppercase tracking-widest mb-1.5">Rencana Tindak Lanjut</p>
+                      <p className="text-indigo-950 font-bold text-sm leading-relaxed">{f.tindaklanjut}</p>
                     </div>
                   </div>
                 </div>
@@ -11206,6 +12746,147 @@ export default function TindakLanjutView({ konseling, homeVisit, siswa }: Tindak
       </div>
     </div>
   );
+}
+
+
+==================== FILE: src/lib/firebase.ts ====================
+import { initializeApp } from 'firebase/app';
+import { getAuth } from 'firebase/auth';
+import { getFirestore } from 'firebase/firestore';
+import firebaseConfig from '../../firebase-applet-config.json';
+
+const app = initializeApp(firebaseConfig);
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const auth = getAuth(app);
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  }
+}
+
+export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo: auth.currentUser?.providerData?.map(provider => ({
+        providerId: provider.providerId,
+        email: provider.email,
+      })) || []
+    },
+    operationType,
+    path
+  }
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+
+==================== FILE: src/lib/utils.ts ====================
+import { clsx, type ClassValue } from 'clsx';
+import { twMerge } from 'tailwind-merge';
+
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+
+
+==================== FILE: src/utils/imageCompressor.ts ====================
+/**
+ * Client-side image compressor for Firestore storage.
+ * Compresses images to compact JPEG base64 strings so records remain well below Firestore's 1MB limit.
+ */
+export async function compressImage(
+  file: File, 
+  maxWidth = 1024, 
+  maxHeight = 1024, 
+  quality = 0.72
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Gagal membaca file gambar'));
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Gagal memuat gambar'));
+      img.onload = () => {
+        let width = img.width;
+        let height = img.height;
+
+        // Calculate aspect-ratio-preserving dimensions
+        if (width > height) {
+          if (width > maxWidth) {
+            height = Math.round((height * maxWidth) / width);
+            width = maxWidth;
+          }
+        } else {
+          if (height > maxHeight) {
+            width = Math.round((width * maxHeight) / height);
+            height = maxHeight;
+          }
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Gagal membuat context canvas 2D'));
+          return;
+        }
+
+        // Draw and compress to jpeg
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        resolve(dataUrl);
+      };
+
+      if (typeof e.target?.result === 'string') {
+        img.src = e.target.result;
+      } else {
+        reject(new Error('Format file tidak didukung'));
+      }
+    };
+
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
+ * Calculates human-readable base64 size in KB
+ */
+export function getBase64SizeKb(dataUrl: string): number {
+  const head = 'data:image/jpeg;base64,';
+  const len = dataUrl.startsWith('data:') ? dataUrl.length - (dataUrl.indexOf(',') + 1) : dataUrl.length;
+  return Math.round((len * 3) / 4 / 1024);
 }
 
 

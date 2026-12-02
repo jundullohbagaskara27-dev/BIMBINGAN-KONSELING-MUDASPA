@@ -14,10 +14,16 @@
     },
     "Konseling": {
       "title": "Konseling",
-      "description": "Catatan sesi konseling",
+      "description": "Catatan sesi konseling individu atau kelompok",
       "type": "object",
       "properties": {
         "siswaId": { "type": "string" },
+        "siswaIds": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Daftar ID siswa peserta pada konseling kelompok"
+        },
+        "jenis": { "type": "string", "enum": ["Individu", "Kelompok"] },
         "tanggal": { "type": "string", "format": "date-time" },
         "layanan": { "type": "string" },
         "guru": { "type": "string" },
@@ -26,6 +32,46 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["siswaId", "tanggal", "layanan", "guru", "keterangan"]
+    },
+    "BimbinganKelompok": {
+      "title": "Bimbingan Kelompok",
+      "description": "Catatan layanan bimbingan kelompok siswa",
+      "type": "object",
+      "properties": {
+        "tanggal": { "type": "string", "format": "date-time" },
+        "topik": { "type": "string" },
+        "bidang": { "type": "string" },
+        "teknik": { "type": "string" },
+        "kelas": { "type": "string" },
+        "siswaIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "guru": { "type": "string" },
+        "keterangan": { "type": "string" },
+        "tindaklanjut": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tanggal", "topik", "bidang", "teknik", "siswaIds", "guru", "keterangan"]
+    },
+    "Konsultasi": {
+      "title": "Konsultasi",
+      "description": "Catatan layanan konsultasi dengan orang tua, wali kelas, atau guru",
+      "type": "object",
+      "properties": {
+        "siswaId": { "type": "string" },
+        "tanggal": { "type": "string", "format": "date-time" },
+        "konsultiNama": { "type": "string" },
+        "peranKonsulti": { "type": "string" },
+        "kontakKonsulti": { "type": "string" },
+        "layanan": { "type": "string" },
+        "topik": { "type": "string" },
+        "guru": { "type": "string" },
+        "keterangan": { "type": "string" },
+        "tindaklanjut": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["siswaId", "tanggal", "konsultiNama", "peranKonsulti", "layanan", "topik", "guru", "keterangan"]
     },
     "HomeVisit": {
       "title": "Home Visit",
@@ -87,7 +133,15 @@
     },
     "konseling": {
       "schema": "Konseling",
-      "description": "Koleksi data konseling"
+      "description": "Koleksi data konseling individu dan kelompok"
+    },
+    "bimbingankelompok": {
+      "schema": "BimbinganKelompok",
+      "description": "Koleksi data bimbingan kelompok"
+    },
+    "konsultasi": {
+      "schema": "Konsultasi",
+      "description": "Koleksi data layanan konsultasi"
     },
     "homevisit": {
       "schema": "HomeVisit",

@@ -1,6 +1,7 @@
 import React from 'react';
 import { 
   Users, 
+  UsersRound,
   MessageCircle, 
   Home, 
   AlertTriangle, 
@@ -8,7 +9,7 @@ import {
   TrendingUp,
   UserCheck
 } from 'lucide-react';
-import { Siswa, Konseling, HomeVisit, Pelanggaran, Keterlambatan } from '../types.ts';
+import { Siswa, Konseling, BimbinganKelompok, Konsultasi, HomeVisit, Pelanggaran, Keterlambatan } from '../types.ts';
 import { 
   BarChart, 
   Bar, 
@@ -23,15 +24,19 @@ import {
 interface DashboardProps {
   siswa: Siswa[];
   konseling: Konseling[];
+  bimbinganKelompok: BimbinganKelompok[];
+  konsultasi: Konsultasi[];
   homeVisit: HomeVisit[];
   pelanggaran: Pelanggaran[];
   keterlambatan: Keterlambatan[];
 }
 
-export default function Dashboard({ siswa, konseling, homeVisit, pelanggaran, keterlambatan }: DashboardProps) {
+export default function Dashboard({ siswa, konseling, bimbinganKelompok, konsultasi, homeVisit, pelanggaran, keterlambatan }: DashboardProps) {
   const stats = [
     { label: 'Total Siswa', value: siswa.length, icon: Users, color: 'indigo' },
     { label: 'Konseling', value: konseling.length, icon: MessageCircle, color: 'blue' },
+    { label: 'Bimbingan Kelompok', value: bimbinganKelompok.length, icon: UsersRound, color: 'violet' },
+    { label: 'Konsultasi', value: konsultasi.length, icon: UserCheck, color: 'teal' },
     { label: 'Home Visit', value: homeVisit.length, icon: Home, color: 'emerald' },
     { label: 'Pelanggaran', value: pelanggaran.length, icon: AlertTriangle, color: 'rose' },
     { label: 'Terlambat', value: keterlambatan.length, icon: AlertCircle, color: 'orange' },
@@ -39,6 +44,8 @@ export default function Dashboard({ siswa, konseling, homeVisit, pelanggaran, ke
 
   const chartData = [
     { name: 'Konseling', value: konseling.length, color: '#3b82f6' },
+    { name: 'Bimb. Kel.', value: bimbinganKelompok.length, color: '#6366f1' },
+    { name: 'Konsultasi', value: konsultasi.length, color: '#0d9488' },
     { name: 'Home Visit', value: homeVisit.length, color: '#10b981' },
     { name: 'Pelanggaran', value: pelanggaran.length, color: '#f43f5e' },
     { name: 'Terlambat', value: keterlambatan.length, color: '#f97316' },
@@ -65,19 +72,19 @@ export default function Dashboard({ siswa, konseling, homeVisit, pelanggaran, ke
         </div>
         <div className="flex items-center gap-2 bg-white px-4 py-2 rounded-xl shadow-xs border border-slate-200">
           <UserCheck className="w-5 h-5 text-indigo-600" />
-          <span className="text-sm font-semibold text-slate-700">{siswa.length} Siswa Terdaftar</span>
+          <span className="text-sm font-semibold text-slate-700 tabular-nums">{siswa.length} Siswa Terdaftar</span>
         </div>
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
         {stats.map((stat) => (
-          <div key={stat.label} className="bg-white p-6 rounded-2xl shadow-xs border border-slate-100 hover:shadow-md transition-shadow group">
-            <div className={`p-3 rounded-xl inline-flex mb-4 transition-colors bg-${stat.color}-50 text-${stat.color}-600 group-hover:bg-${stat.color}-600 group-hover:text-white`}>
-              <stat.icon className="w-6 h-6" />
+          <div key={stat.label} className="bg-white p-5 rounded-2xl shadow-xs border border-slate-100 hover:shadow-md transition-shadow group">
+            <div className={`p-3 rounded-xl inline-flex mb-3 transition-colors bg-${stat.color}-50 text-${stat.color}-600 group-hover:bg-${stat.color}-600 group-hover:text-white`}>
+              <stat.icon className="w-5 h-5" />
             </div>
-            <p className="text-slate-500 text-xs font-bold uppercase tracking-wider">{stat.label}</p>
-            <p className="text-3xl font-black text-slate-900 mt-1">{stat.value}</p>
+            <p className="text-slate-500 text-[11px] font-bold uppercase tracking-wider leading-tight">{stat.label}</p>
+            <p className="text-2xl font-black text-slate-900 mt-1 tabular-nums">{stat.value}</p>
           </div>
         ))}
       </div>

@@ -8,10 +8,9 @@ import {
   X,
   FileSpreadsheet,
   ClipboardList,
-  Check,
-  UserCheck
+  Printer
 } from 'lucide-react';
-import { Siswa, DAFTAR_KELAS_MUDASPA } from '../types.ts';
+import { Siswa, Settings, DAFTAR_KELAS_MUDASPA } from '../types.ts';
 import { 
   collection, 
   addDoc, 
@@ -21,18 +20,23 @@ import {
   serverTimestamp 
 } from 'firebase/firestore';
 import { db, OperationType, handleFirestoreError } from '../lib/firebase.ts';
+import PrintReportModal from './PrintReportModal.tsx';
 
 interface SiswaViewProps {
   siswa: Siswa[];
+  settings: Settings;
 }
 
-export default function SiswaView({ siswa }: SiswaViewProps) {
+export default function SiswaView({ siswa, settings }: SiswaViewProps) {
   const [showForm, setShowForm] = useState(false);
   const [showBatchModal, setShowBatchModal] = useState(false);
+  const [showPrintModal, setShowPrintModal] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedFilterKelas, setSelectedFilterKelas] = useState('Semua');
   const [editingSiswa, setEditingSiswa] = useState<Siswa | null>(null);
-  
+
+  const activeGuru = settings.guru_nama || settings.guru1_nama || 'Jundi Jundulloh, S.Pd';
+
   // Single Form State (No NISN)
   const [nama, setNama] = useState('');
   const [kelas, setKelas] = useState('');
@@ -44,8 +48,13 @@ export default function SiswaView({ siswa }: SiswaViewProps) {
   const [batchRawText, setBatchRawText] = useState('');
   const [isSubmittingBatch, setIsSubmittingBatch] = useState(false);
 
+  const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{id: string, name: string} | null>(null);
+
+  const availableClasses = Array.from(
+    new Set([...DAFTAR_KELAS_MUDASPA, ...siswa.map(s => s.kelas), kelas])
+  ).filter(Boolean).sort();
 
   const resetForm = () => {
     setNama('');
@@ -62,7 +71,7 @@ export default function SiswaView({ siswa }: SiswaViewProps) {
       return;
     }
 
-    setIsDeleting(true);
+    setIsSaving(true);
     try {
       if (editingSiswa) {
         const docRef = doc(db, 'siswa', editingSiswa.id);
@@ -84,17 +93,16 @@ export default function SiswaView({ siswa }: SiswaViewProps) {
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'siswa');
     } finally {
-      setIsDeleting(false);
+      setIsSaving(false);
     }
   };
 
   const handleEdit = (s: Siswa) => {
     setEditingSiswa(s);
-    setNama(s.nama);
-    setKelas(s.kelas);
-    setJk(s.jk);
+    setNama(s.nama || '');
+    setKelas(s.kelas || '');
+    setJk(s.jk || '');
     setShowForm(true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleDelete = async () => {
@@ -128,8 +136,7 @@ export default function SiswaView({ siswa }: SiswaViewProps) {
     let successCount = 0;
     try {
       for (const rawLine of parsedBatchNames) {
-        // Support format: "Nama Lengkap" or "Nama Lengkap, Perempuan" or "1. Nama Lengkap"
-        let cleanLine = rawLine.replace(/^\d+[\.\-\)]\s*/, '').trim(); // Remove leading numbering
+        let cleanLine = rawLine.replace(/^\d+[\.\-\)]\s*/, '').trim();
         let itemNama = cleanLine;
         let itemJk = batchDefaultJk;
 
@@ -175,8 +182,6 @@ export default function SiswaView({ siswa }: SiswaViewProps) {
     return matchesSearch && matchesKelas;
   });
 
-  const availableClasses = Array.from(new Set([...DAFTAR_KELAS_MUDASPA, ...siswa.map(s => s.kelas)])).filter(Boolean).sort();
-
   const downloadTemplate = () => {
     let csv = "Nama,Kelas,Jenis Kelamin\n";
     csv += "ABIU PUTRA SAFARI,X-1,Laki-laki\n";
@@ -208,13 +213,11 @@ export default function SiswaView({ siswa }: SiswaViewProps) {
         let jkImport: 'Laki-laki' | 'Perempuan' = 'Laki-laki';
 
         if (currentline.length >= 4) {
-          // Legacy format: Nama, NISN, Kelas, JK
           namaImport = currentline[0]?.trim();
           kelasImport = currentline[2]?.trim();
           const rawJk = currentline[3]?.trim().toLowerCase();
           jkImport = (rawJk?.startsWith('p') || rawJk?.includes('perempuan')) ? 'Perempuan' : 'Laki-laki';
         } else {
-          // Format baru: Nama, Kelas, JK
           namaImport = currentline[0]?.trim();
           kelasImport = currentline[1]?.trim();
           const rawJk = currentline[2]?.trim().toLowerCase();
@@ -249,7 +252,16 @@ export default function SiswaView({ siswa }: SiswaViewProps) {
           <p className="text-slate-500 text-sm mt-1">Kelola data seluruh siswa BK SMA MUDASPA.</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setShowPrintModal(true)}
+            className="bg-white hover:bg-slate-100 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200 shadow-xs"
+          >
+            <Printer className="w-4 h-4 text-indigo-600" /> Cetak Laporan
+          </button>
+
           <button 
+            type="button"
             onClick={() => { resetForm(); setShowForm(true); }}
             className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-indigo-100"
           >
@@ -257,10 +269,11 @@ export default function SiswaView({ siswa }: SiswaViewProps) {
           </button>
 
           <button 
+            type="button"
             onClick={() => setShowBatchModal(true)}
             className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-emerald-100"
           >
-            <ClipboardList className="w-4 h-4" /> Tempel / Input Banyak Siswa
+            <ClipboardList className="w-4 h-4" /> Input Banyak Siswa
           </button>
           
           <div className="relative">
@@ -280,6 +293,7 @@ export default function SiswaView({ siswa }: SiswaViewProps) {
           </div>
 
           <button 
+            type="button"
             onClick={downloadTemplate}
             className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200"
           >
@@ -288,72 +302,83 @@ export default function SiswaView({ siswa }: SiswaViewProps) {
         </div>
       </div>
 
-      {/* Form Tambah/Edit Siswa Tunggal */}
+      {/* Modal Tambah/Edit Siswa Tunggal */}
       {showForm && (
-        <div className="bg-white p-8 rounded-2xl shadow-xl border border-indigo-100 relative overflow-hidden">
-          <div className="absolute top-0 left-0 w-full h-1 bg-indigo-600" />
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="font-bold text-xl text-slate-800">{editingSiswa ? 'Edit Data Siswa' : 'Tambah Siswa Baru'}</h2>
-            <button onClick={resetForm} className="text-slate-400 hover:text-slate-600 transition-colors">
-              <X className="w-6 h-6" />
-            </button>
-          </div>
-          
-          <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Nama Lengkap</label>
-              <input 
-                value={nama} onChange={(e) => setNama(e.target.value)}
-                placeholder="Masukkan nama siswa..." 
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all font-medium"
-                required
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Kelas</label>
-              <select 
-                value={kelas} onChange={(e) => setKelas(e.target.value)}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all font-medium"
-                required
-              >
-                <option value="">-- Pilih Kelas --</option>
-                {DAFTAR_KELAS_MUDASPA.map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Jenis Kelamin</label>
-              <select 
-                value={jk} onChange={(e) => setJk(e.target.value as any)}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all font-medium"
-                required
-              >
-                <option value="">-- Pilih --</option>
-                <option>Laki-laki</option>
-                <option>Perempuan</option>
-              </select>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => !isSaving && resetForm()} />
+          <div className="relative bg-white w-full max-w-xl rounded-3xl shadow-2xl border border-indigo-100 overflow-hidden">
+            <div className="h-1.5 w-full bg-indigo-600" />
+            <div className="p-6 pb-4 border-b border-slate-100 flex justify-between items-center">
+              <div>
+                <h2 className="font-bold text-xl text-slate-800">{editingSiswa ? 'Edit Data Siswa' : 'Tambah Siswa Baru'}</h2>
+                <p className="text-xs text-slate-500 mt-0.5">Perbarui identitas siswa SMA Muhammadiyah Singaparna.</p>
+              </div>
+              <button type="button" onClick={resetForm} disabled={isSaving} className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition-colors">
+                <X className="w-6 h-6" />
+              </button>
             </div>
             
-            <div className="md:col-span-3 mt-2 flex gap-3">
-              <button 
-                type="submit"
-                disabled={isDeleting}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white px-8 py-3 rounded-xl font-bold shadow-lg shadow-indigo-100 transition-all active:scale-95"
-              >
-                {editingSiswa ? 'Simpan Perubahan' : 'Simpan Data Siswa'}
-              </button>
-              <button 
-                type="button"
-                onClick={resetForm}
-                className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-6 py-3 rounded-xl font-bold transition-all"
-              >
-                Batal
-              </button>
-            </div>
-          </form>
+            <form onSubmit={handleSave} className="p-6 space-y-4">
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Nama Lengkap *</label>
+                <input 
+                  value={nama} onChange={(e) => setNama(e.target.value)}
+                  placeholder="Masukkan nama siswa..." 
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all font-medium"
+                  required
+                  autoFocus
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Kelas *</label>
+                  <select 
+                    value={kelas} onChange={(e) => setKelas(e.target.value)}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all font-medium"
+                    required
+                  >
+                    <option value="">-- Pilih Kelas --</option>
+                    {availableClasses.map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Jenis Kelamin *</label>
+                  <select 
+                    value={jk} onChange={(e) => setJk(e.target.value as 'Laki-laki' | 'Perempuan' | '')}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all font-medium"
+                    required
+                  >
+                    <option value="">-- Pilih --</option>
+                    <option value="Laki-laki">Laki-laki</option>
+                    <option value="Perempuan">Perempuan</option>
+                  </select>
+                </div>
+              </div>
+              
+              <div className="pt-3 flex justify-end gap-3 border-t border-slate-100">
+                <button 
+                  type="button"
+                  onClick={resetForm}
+                  disabled={isSaving}
+                  className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-6 py-2.5 rounded-xl font-bold transition-all text-sm"
+                >
+                  Batal
+                </button>
+                <button 
+                  type="submit"
+                  disabled={isSaving}
+                  className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-7 py-2.5 rounded-xl font-bold shadow-lg shadow-indigo-100 transition-all active:scale-95 text-sm"
+                >
+                  {isSaving ? 'Menyimpan...' : editingSiswa ? 'Simpan Perubahan' : 'Simpan Data Siswa'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
-      {/* Modal Input Banyak Siswa (Tempel Daftar Nama) */}
+      {/* Modal Input Banyak Siswa */}
       {showBatchModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => !isSubmittingBatch && setShowBatchModal(false)} />
@@ -367,6 +392,7 @@ export default function SiswaView({ siswa }: SiswaViewProps) {
                 </div>
               </div>
               <button 
+                type="button"
                 onClick={() => setShowBatchModal(false)}
                 disabled={isSubmittingBatch}
                 className="text-slate-400 hover:text-slate-600 p-2"
@@ -391,7 +417,7 @@ export default function SiswaView({ siswa }: SiswaViewProps) {
                   <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Default Jenis Kelamin</label>
                   <select 
                     value={batchDefaultJk} 
-                    onChange={(e) => setBatchDefaultJk(e.target.value as any)}
+                    onChange={(e) => setBatchDefaultJk(e.target.value as 'Laki-laki' | 'Perempuan')}
                     className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                   >
                     <option value="Laki-laki">Laki-laki</option>
@@ -418,7 +444,7 @@ export default function SiswaView({ siswa }: SiswaViewProps) {
                   required
                 />
                 <p className="text-[11px] text-slate-400 italic">
-                  💡 Tips: Nomor urut (1., 2.) di depan nama akan otomatis dibersihkan. Anda juga bisa menulis "Nama, Perempuan" jika jenis kelaminnya berbeda.
+                  Nomor urut (1., 2.) di depan nama akan otomatis dibersihkan. Anda juga bisa menulis "Nama, Perempuan" jika jenis kelaminnya berbeda.
                 </p>
               </div>
 
@@ -444,7 +470,7 @@ export default function SiswaView({ siswa }: SiswaViewProps) {
         </div>
       )}
 
-      {/* Tabel Data Siswa (Tanpa Kolom NISN) */}
+      {/* Tabel Data Siswa */}
       <div className="bg-white rounded-2xl shadow-xs border border-slate-200 overflow-hidden">
         <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-col md:flex-row justify-between items-center gap-4">
           <div className="flex flex-col md:flex-row gap-3 w-full md:w-auto flex-1">
@@ -499,10 +525,10 @@ export default function SiswaView({ siswa }: SiswaViewProps) {
                   </td>
                   <td className="px-6 py-4 text-right">
                     <div className="flex justify-end gap-2">
-                       <button onClick={() => handleEdit(s)} className="p-2 text-indigo-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all" title="Edit">
+                      <button type="button" onClick={() => handleEdit(s)} className="p-2 text-indigo-500 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-all" title="Edit">
                         <Edit2 className="w-4 h-4" />
                       </button>
-                      <button onClick={() => setDeleteTarget({id: s.id, name: s.nama})} className="p-2 text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all" title="Hapus">
+                      <button type="button" onClick={() => setDeleteTarget({id: s.id, name: s.nama})} className="p-2 text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all" title="Hapus">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
@@ -521,6 +547,50 @@ export default function SiswaView({ siswa }: SiswaViewProps) {
         </div>
       </div>
 
+      {/* Printable Daftar Siswa Modal */}
+      {showPrintModal && (
+        <PrintReportModal
+          title="Cetak Daftar Data Siswa BK"
+          reportHeading="DAFTAR PESERTA DIDIK BIMBINGAN & KONSELING"
+          defaultNomor={`BK-DS/${new Date().getFullYear()}/${String(new Date().getMonth() + 1).padStart(2, '0')}`}
+          guruNama={activeGuru}
+          onClose={() => setShowPrintModal(false)}
+        >
+          <div className="flex flex-wrap justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs">
+            <span><strong>Filter Kelas:</strong> {selectedFilterKelas}</span>
+            <span><strong>Jumlah Siswa:</strong> {filteredSiswa.length} Siswa</span>
+          </div>
+
+          <table className="w-full border-collapse border border-slate-300 text-xs">
+            <thead>
+              <tr className="bg-slate-100 text-slate-800">
+                <th className="border border-slate-300 px-3 py-2 text-center w-12">No</th>
+                <th className="border border-slate-300 px-3 py-2 text-left">Nama Lengkap Siswa</th>
+                <th className="border border-slate-300 px-3 py-2 text-center w-24">Kelas</th>
+                <th className="border border-slate-300 px-3 py-2 text-center w-32">Jenis Kelamin</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredSiswa.map((s, idx) => (
+                <tr key={s.id}>
+                  <td className="border border-slate-300 px-3 py-1.5 text-center tabular-nums">{idx + 1}</td>
+                  <td className="border border-slate-300 px-3 py-1.5 font-semibold text-slate-900">{s.nama}</td>
+                  <td className="border border-slate-300 px-3 py-1.5 text-center">{s.kelas}</td>
+                  <td className="border border-slate-300 px-3 py-1.5 text-center">{s.jk}</td>
+                </tr>
+              ))}
+              {filteredSiswa.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="border border-slate-300 px-3 py-6 text-center text-slate-400 italic">
+                    Tidak ada data siswa untuk dicetak.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </PrintReportModal>
+      )}
+
       {/* Modal Konfirmasi Hapus Satu Siswa */}
       {deleteTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -538,6 +608,7 @@ export default function SiswaView({ siswa }: SiswaViewProps) {
               </p>
               <div className="flex gap-3">
                 <button 
+                  type="button"
                   onClick={() => setDeleteTarget(null)}
                   disabled={isDeleting}
                   className="flex-1 px-4 py-3 rounded-xl font-bold text-slate-500 bg-slate-100 hover:bg-slate-200 transition-all font-sans"
@@ -545,6 +616,7 @@ export default function SiswaView({ siswa }: SiswaViewProps) {
                   Batal
                 </button>
                 <button 
+                  type="button"
                   onClick={handleDelete}
                   disabled={isDeleting}
                   className="flex-1 px-4 py-3 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-lg shadow-rose-200 transition-all flex items-center justify-center gap-2 font-sans"

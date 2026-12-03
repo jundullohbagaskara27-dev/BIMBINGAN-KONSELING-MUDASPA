@@ -1,21 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { 
-  BarChart3, 
   Users, 
-  MessageCircle, 
-  Home, 
-  AlertTriangle, 
-  AlertCircle,
-  TrendingUp,
-  PieChart as PieChartIcon
+  PieChart as PieChartIcon,
+  Printer
 } from 'lucide-react';
 import { Siswa, Konseling, BimbinganKelompok, Konsultasi, KoordinasiOrtu, HomeVisit, Pelanggaran, Keterlambatan, Settings } from '../types.ts';
 import { 
-  BarChart, 
-  Bar, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
   Tooltip, 
   ResponsiveContainer,
   Cell,
@@ -23,6 +13,7 @@ import {
   Pie,
   Legend
 } from 'recharts';
+import PrintReportModal from './PrintReportModal.tsx';
 
 interface AnalisisViewProps {
   siswa: Siswa[];
@@ -37,6 +28,7 @@ interface AnalisisViewProps {
 }
 
 export default function AnalisisView({ siswa, konseling, bimbinganKelompok, konsultasi, koordinasiOrtu, homeVisit, pelanggaran, keterlambatan, settings }: AnalisisViewProps) {
+  const [showPrintModal, setShowPrintModal] = useState(false);
   const activeGuru = settings.guru_nama || settings.guru1_nama || 'Jundi Jundulloh, S.Pd';
 
   // 1. Aktivitas Bimbingan Guru BK
@@ -154,15 +146,24 @@ export default function AnalisisView({ siswa, konseling, bimbinganKelompok, kons
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Analisis & Statistik Internal</h1>
-        <p className="text-slate-500 text-sm mt-1">Laporan komprehensif efektivitas bimbingan dan peta kondisi siswa.</p>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Analisis &amp; Statistik Internal</h1>
+          <p className="text-slate-500 text-sm mt-1">Laporan komprehensif efektivitas bimbingan dan peta kondisi siswa.</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowPrintModal(true)}
+          className="bg-white hover:bg-slate-100 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200 shadow-xs self-start md:self-auto"
+        >
+          <Printer className="w-4 h-4 text-indigo-600" /> Cetak Laporan
+        </button>
       </div>
 
       <div className="grid lg:grid-cols-2 gap-8">
         {/* Aktivitas Guru BK */}
         <div className="bg-white p-8 rounded-2xl shadow-xs border border-slate-200">
-           <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center justify-between mb-6">
             <div>
               <h2 className="font-bold text-lg text-slate-800">Aktivitas Bimbingan</h2>
               <p className="text-xs text-indigo-600 font-bold">{activeGuru}</p>
@@ -309,6 +310,92 @@ export default function AnalisisView({ siswa, konseling, bimbinganKelompok, kons
           </div>
         </div>
       </div>
+
+      {/* Printable Report Modal */}
+      {showPrintModal && (
+        <PrintReportModal
+          title="Cetak Laporan Analisis & Statistik BK"
+          reportHeading="LAPORAN ANALISIS & STATISTIK LAYANAN BIMBINGAN & KONSELING"
+          defaultNomor={`BK-AN/${new Date().getFullYear()}/${String(new Date().getMonth() + 1).padStart(2, '0')}`}
+          guruNama={activeGuru}
+          onClose={() => setShowPrintModal(false)}
+        >
+          <div>
+            <h4 className="font-bold text-slate-800 uppercase tracking-wide mb-2 border-b border-slate-200 pb-1">
+              A. Ringkasan Data &amp; Aktivitas Layanan BK:
+            </h4>
+            <table className="w-full border-collapse border border-slate-300 text-xs">
+              <thead>
+                <tr className="bg-slate-100">
+                  <th className="border border-slate-300 px-3 py-2 text-left">Jenis Data / Layanan</th>
+                  <th className="border border-slate-300 px-3 py-2 text-center w-28">Jumlah</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td className="border border-slate-300 px-3 py-1.5">Total Siswa Terdaftar</td><td className="border border-slate-300 px-3 py-1.5 text-center font-bold tabular-nums">{siswa.length}</td></tr>
+                <tr><td className="border border-slate-300 px-3 py-1.5">Sesi Konseling (Individu &amp; Kelompok)</td><td className="border border-slate-300 px-3 py-1.5 text-center font-bold tabular-nums">{konseling.length}</td></tr>
+                <tr><td className="border border-slate-300 px-3 py-1.5">Layanan Bimbingan Kelompok</td><td className="border border-slate-300 px-3 py-1.5 text-center font-bold tabular-nums">{bimbinganKelompok.length}</td></tr>
+                <tr><td className="border border-slate-300 px-3 py-1.5">Layanan Konsultasi</td><td className="border border-slate-300 px-3 py-1.5 text-center font-bold tabular-nums">{konsultasi.length}</td></tr>
+                <tr><td className="border border-slate-300 px-3 py-1.5">Koordinasi dengan Orang Tua / Wali</td><td className="border border-slate-300 px-3 py-1.5 text-center font-bold tabular-nums">{koordinasiOrtu.length}</td></tr>
+                <tr><td className="border border-slate-300 px-3 py-1.5">Pelaksanaan Home Visit</td><td className="border border-slate-300 px-3 py-1.5 text-center font-bold tabular-nums">{homeVisit.length}</td></tr>
+                <tr><td className="border border-slate-300 px-3 py-1.5">Catatan Pelanggaran Siswa</td><td className="border border-slate-300 px-3 py-1.5 text-center font-bold tabular-nums">{pelanggaran.length}</td></tr>
+                <tr><td className="border border-slate-300 px-3 py-1.5">Catatan Keterlambatan Siswa</td><td className="border border-slate-300 px-3 py-1.5 text-center font-bold tabular-nums">{keterlambatan.length}</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div className="print-avoid-break">
+            <h4 className="font-bold text-slate-800 uppercase tracking-wide mb-2 border-b border-slate-200 pb-1">
+              B. Distribusi Bidang Layanan (Pribadi, Sosial, Akademik, Karir):
+            </h4>
+            <table className="w-full border-collapse border border-slate-300 text-xs">
+              <thead>
+                <tr className="bg-slate-100">
+                  <th className="border border-slate-300 px-3 py-2 text-left">Bidang Layanan</th>
+                  <th className="border border-slate-300 px-3 py-2 text-center w-28">Total Sesi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {['Pribadi', 'Sosial', 'Akademik', 'Karir'].map(bid => (
+                  <tr key={bid}>
+                    <td className="border border-slate-300 px-3 py-1.5">{bid}</td>
+                    <td className="border border-slate-300 px-3 py-1.5 text-center font-bold tabular-nums">{countBidang(bid)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="print-avoid-break">
+            <h4 className="font-bold text-slate-800 uppercase tracking-wide mb-2 border-b border-slate-200 pb-1">
+              C. Peta Pelanggaran Tertinggi:
+            </h4>
+            <table className="w-full border-collapse border border-slate-300 text-xs">
+              <thead>
+                <tr className="bg-slate-100">
+                  <th className="border border-slate-300 px-3 py-2 text-center w-12">No</th>
+                  <th className="border border-slate-300 px-3 py-2 text-left">Jenis Pelanggaran</th>
+                  <th className="border border-slate-300 px-3 py-2 text-center w-28">Jumlah Insiden</th>
+                </tr>
+              </thead>
+              <tbody>
+                {topJenisPelanggaran.map((item, idx) => (
+                  <tr key={item.name}>
+                    <td className="border border-slate-300 px-3 py-1.5 text-center tabular-nums">{idx + 1}</td>
+                    <td className="border border-slate-300 px-3 py-1.5">{item.name}</td>
+                    <td className="border border-slate-300 px-3 py-1.5 text-center font-bold tabular-nums">{item.value}</td>
+                  </tr>
+                ))}
+                {topJenisPelanggaran.length === 0 && (
+                  <tr>
+                    <td colSpan={3} className="border border-slate-300 px-3 py-4 text-center text-slate-400 italic">Belum ada data pelanggaran</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </PrintReportModal>
+      )}
     </div>
   );
 }

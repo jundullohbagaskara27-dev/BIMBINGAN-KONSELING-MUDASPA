@@ -1,0 +1,158 @@
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { FileText, Printer, X } from 'lucide-react';
+import { format } from 'date-fns';
+import { id as idID } from 'date-fns/locale';
+import KopSurat from './KopSurat.tsx';
+
+interface SignatureBlock {
+  label: string;
+  name?: string;
+  placeholderLine?: boolean;
+}
+
+interface PrintReportModalProps {
+  title: string;
+  reportHeading: string;
+  defaultNomor?: string;
+  defaultTanggal?: string;
+  guruNama: string;
+  leftSignature?: SignatureBlock;
+  onClose: () => void;
+  children: React.ReactNode;
+}
+
+export default function PrintReportModal({
+  title,
+  reportHeading,
+  defaultNomor = '',
+  defaultTanggal,
+  guruNama,
+  leftSignature,
+  onClose,
+  children
+}: PrintReportModalProps) {
+  const [nomorSurat, setNomorSurat] = useState(defaultNomor);
+  const [tanggalCetak, setTanggalCetak] = useState(
+    defaultTanggal || format(new Date(), 'yyyy-MM-dd')
+  );
+
+  useEffect(() => {
+    document.body.classList.add('printing-modal');
+    return () => {
+      document.body.classList.remove('printing-modal');
+    };
+  }, []);
+
+  const formattedTanggal = (() => {
+    try {
+      return format(new Date(tanggalCetak), 'dd MMMM yyyy', { locale: idID });
+    } catch {
+      return tanggalCetak;
+    }
+  })();
+
+  const modalContent = (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm print:static print:inset-auto print:block print:p-0 print:bg-white">
+      <div className="relative bg-white w-full max-w-4xl rounded-3xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden print:max-w-none print:max-h-none print:rounded-none print:shadow-none print:overflow-visible print:block">
+        {/* Toolbar (hidden on print) */}
+        <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3 print:hidden">
+          <div className="flex items-center gap-2">
+            <FileText className="w-5 h-5 text-indigo-600 shrink-0" />
+            <span className="font-bold text-sm text-slate-800">{title}</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={nomorSurat}
+              onChange={(e) => setNomorSurat(e.target.value)}
+              placeholder="Nomor Surat..."
+              aria-label="Nomor Surat"
+              className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 w-44 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            <input
+              type="date"
+              value={tanggalCetak}
+              onChange={(e) => setTanggalCetak(e.target.value)}
+              aria-label="Tanggal Cetak"
+              className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl font-bold text-xs flex items-center gap-2 shadow-sm transition-all"
+            >
+              <Printer className="w-4 h-4" /> Cetak / Simpan PDF
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 text-slate-400 hover:text-slate-700 rounded-xl hover:bg-slate-200 transition-all"
+              title="Tutup"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Printable Document Sheet */}
+        <div className="p-6 md:p-10 overflow-y-auto space-y-5 text-slate-900 font-sans print:p-0 print:overflow-visible">
+          <KopSurat />
+
+          {/* Report Heading */}
+          <div className="text-center space-y-1 pb-2">
+            <h3 className="text-base font-black uppercase tracking-wider text-slate-900 underline underline-offset-4">
+              {reportHeading}
+            </h3>
+            {nomorSurat.trim() && (
+              <p className="text-xs text-slate-600 font-medium tabular-nums">
+                Nomor: {nomorSurat}
+              </p>
+            )}
+          </div>
+
+          {/* Report Body */}
+          <div className="space-y-4 text-xs">{children}</div>
+
+          {/* Official Signature Block */}
+          <div
+            className={`pt-8 text-xs print-avoid-break ${
+              leftSignature ? 'grid grid-cols-2 gap-10 text-center' : 'flex justify-end'
+            }`}
+          >
+            {leftSignature && (
+              <div className="flex flex-col justify-between min-h-28 text-center">
+                <div>
+                  <p className="text-slate-700 font-medium">&nbsp;</p>
+                  <p className="text-slate-700 font-medium">{leftSignature.label}</p>
+                </div>
+                {leftSignature.placeholderLine ? (
+                  <p className="font-bold border-b border-slate-500 pb-0.5 w-48 mx-auto text-slate-900">
+                    ( ............................................ )
+                  </p>
+                ) : (
+                  <p className="font-bold text-slate-900 underline underline-offset-2">
+                    {leftSignature.name || '............................................'}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="flex flex-col justify-between min-h-28 text-center min-w-56">
+              <div>
+                <p className="text-slate-700 font-medium">Singaparna, {formattedTanggal}</p>
+                <p className="text-slate-700 font-medium">Guru Bimbingan &amp; Konseling</p>
+              </div>
+              <p className="font-bold text-slate-900 underline underline-offset-2">
+                {guruNama}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  return createPortal(modalContent, document.body);
+}

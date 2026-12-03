@@ -149,7 +149,7 @@ export default function App() {
       case 'dashboard':
         return <Dashboard siswa={siswa} konseling={konseling} bimbinganKelompok={bimbinganKelompok} konsultasi={konsultasi} koordinasiOrtu={koordinasiOrtu} homeVisit={homeVisit} pelanggaran={pelanggaran} keterlambatan={keterlambatan} />;
       case 'siswa':
-        return <SiswaView siswa={siswa} />;
+        return <SiswaView siswa={siswa} settings={settings} />;
       case 'konseling':
         return <KonselingView konseling={konseling} siswa={siswa} settings={settings} />;
       case 'bimbingankelompok':
@@ -161,11 +161,11 @@ export default function App() {
       case 'homevisit':
         return <HomeVisitView homeVisit={homeVisit} siswa={siswa} settings={settings} />;
       case 'pelanggaran':
-        return <PelanggaranView pelanggaran={pelanggaran} siswa={siswa} />;
+        return <PelanggaranView pelanggaran={pelanggaran} siswa={siswa} settings={settings} />;
       case 'keterlambatan':
-        return <KeterlambatanView keterlambatan={keterlambatan} siswa={siswa} />;
+        return <KeterlambatanView keterlambatan={keterlambatan} siswa={siswa} settings={settings} />;
       case 'tindaklanjut':
-        return <TindakLanjutView konseling={konseling} bimbinganKelompok={bimbinganKelompok} konsultasi={konsultasi} koordinasiOrtu={koordinasiOrtu} homeVisit={homeVisit} siswa={siswa} />;
+        return <TindakLanjutView konseling={konseling} bimbinganKelompok={bimbinganKelompok} konsultasi={konsultasi} koordinasiOrtu={koordinasiOrtu} homeVisit={homeVisit} siswa={siswa} settings={settings} />;
       case 'pengaturan':
         return <SettingsView 
           settings={settings} 
@@ -187,11 +187,11 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden font-sans">
+    <div id="app-shell" className="flex h-screen bg-slate-50 overflow-hidden font-sans print:block print:h-auto print:overflow-visible print:bg-white">
       <Sidebar currentPage={currentPage} onNavigate={setCurrentPage} onLogout={() => setIsLoggedIn(false)} />
       
-      <main className="flex-1 flex flex-col relative overflow-y-auto">
-        <div className="flex-1 p-4 md:p-8">
+      <main className="flex-1 flex flex-col relative overflow-y-auto print:block print:h-auto print:overflow-visible">
+        <div className="flex-1 p-4 md:p-8 print:p-0">
           <AnimatePresence mode="wait">
             <motion.div
               key={currentPage}
@@ -205,7 +205,7 @@ export default function App() {
           </AnimatePresence>
         </div>
         
-        <footer className="bg-slate-800 text-slate-400 py-4 text-center text-xs">
+        <footer className="bg-slate-800 text-slate-400 py-4 text-center text-xs print:hidden">
           © {new Date().getFullYear()} Jundi Jundulloh, S.Pd - BK SMA MUDASPA
         </footer>
       </main>

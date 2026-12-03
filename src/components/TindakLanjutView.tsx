@@ -8,11 +8,13 @@ import {
   UserCheck,
   Handshake,
   Home,
-  ArrowRight
+  ArrowRight,
+  Printer
 } from 'lucide-react';
-import { Siswa, Konseling, BimbinganKelompok, Konsultasi, KoordinasiOrtu, HomeVisit } from '../types.ts';
+import { Siswa, Konseling, BimbinganKelompok, Konsultasi, KoordinasiOrtu, HomeVisit, Settings } from '../types.ts';
 import { format } from 'date-fns';
 import { id as idID } from 'date-fns/locale';
+import PrintReportModal from './PrintReportModal.tsx';
 
 interface TindakLanjutViewProps {
   konseling: Konseling[];
@@ -21,10 +23,14 @@ interface TindakLanjutViewProps {
   koordinasiOrtu: KoordinasiOrtu[];
   homeVisit: HomeVisit[];
   siswa: Siswa[];
+  settings: Settings;
 }
 
-export default function TindakLanjutView({ konseling, bimbinganKelompok, konsultasi, koordinasiOrtu, homeVisit, siswa }: TindakLanjutViewProps) {
+export default function TindakLanjutView({ konseling, bimbinganKelompok, konsultasi, koordinasiOrtu, homeVisit, siswa, settings }: TindakLanjutViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
+  const [showPrintModal, setShowPrintModal] = useState(false);
+
+  const activeGuru = settings.guru_nama || settings.guru1_nama || 'Jundi Jundulloh, S.Pd';
 
   const getNamaList = (ids: string[]) => {
     const names = ids
@@ -146,6 +152,13 @@ export default function TindakLanjutView({ konseling, bimbinganKelompok, konsult
           <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Rencana Tindak Lanjut</h1>
           <p className="text-slate-500 text-sm mt-1">Daftar seluruh rencana aksi hasil konseling, bimbingan kelompok, konsultasi, dan kunjungan.</p>
         </div>
+        <button
+          type="button"
+          onClick={() => setShowPrintModal(true)}
+          className="bg-white hover:bg-slate-100 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200 shadow-xs self-start md:self-auto"
+        >
+          <Printer className="w-4 h-4 text-indigo-600" /> Cetak Laporan
+        </button>
       </div>
 
       <div className="bg-white rounded-2xl shadow-xs border border-slate-200 overflow-hidden">
@@ -222,6 +235,55 @@ export default function TindakLanjutView({ konseling, bimbinganKelompok, konsult
           )}
         </div>
       </div>
+
+      {/* Printable Report Modal */}
+      {showPrintModal && (
+        <PrintReportModal
+          title="Cetak Laporan Rencana Tindak Lanjut BK"
+          reportHeading="LAPORAN RENCANA TINDAK LANJUT LAYANAN BIMBINGAN & KONSELING"
+          defaultNomor={`BK-TL/${new Date().getFullYear()}/${String(new Date().getMonth() + 1).padStart(2, '0')}`}
+          guruNama={activeGuru}
+          onClose={() => setShowPrintModal(false)}
+        >
+          <div className="flex flex-wrap justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs">
+            <span><strong>Cakupan:</strong> Konseling, Bimbingan Kelompok, Konsultasi, Koordinasi Ortu &amp; Home Visit</span>
+            <span><strong>Total Rencana:</strong> {filteredFollowUps.length} Catatan</span>
+          </div>
+
+          <table className="w-full border-collapse border border-slate-300 text-xs">
+            <thead>
+              <tr className="bg-slate-100 text-slate-800">
+                <th className="border border-slate-300 px-2 py-2 text-center w-9">No</th>
+                <th className="border border-slate-300 px-2 py-2 text-center w-24">Tanggal</th>
+                <th className="border border-slate-300 px-2 py-2 text-left w-28">Jenis Layanan</th>
+                <th className="border border-slate-300 px-2 py-2 text-left">Siswa / Subjek</th>
+                <th className="border border-slate-300 px-2 py-2 text-left">Rencana Tindak Lanjut</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredFollowUps.map((f, idx) => (
+                <tr key={`${f.tipe}-${f.id}`}>
+                  <td className="border border-slate-300 px-2 py-1.5 text-center tabular-nums">{idx + 1}</td>
+                  <td className="border border-slate-300 px-2 py-1.5 text-center tabular-nums">{format(new Date(f.tanggal), 'dd/MM/yyyy')}</td>
+                  <td className="border border-slate-300 px-2 py-1.5 font-semibold">{f.tipe}</td>
+                  <td className="border border-slate-300 px-2 py-1.5">
+                    <div className="font-semibold">{f.title}</div>
+                    {f.subtitle && <div className="text-[10px] text-slate-500">{f.subtitle}</div>}
+                  </td>
+                  <td className="border border-slate-300 px-2 py-1.5 font-medium">{f.tindaklanjut}</td>
+                </tr>
+              ))}
+              {filteredFollowUps.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="border border-slate-300 px-3 py-6 text-center text-slate-400 italic">
+                    Tidak ada rencana tindak lanjut untuk dicetak.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </PrintReportModal>
+      )}
     </div>
   );
 }

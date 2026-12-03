@@ -13,7 +13,6 @@ import {
   Copy,
   Check,
   Printer,
-  FileText,
   Handshake
 } from 'lucide-react';
 import { Siswa, KoordinasiOrtu, Settings } from '../types.ts';
@@ -29,7 +28,7 @@ import { db, OperationType, handleFirestoreError } from '../lib/firebase.ts';
 import { cn } from '../lib/utils.ts';
 import { format } from 'date-fns';
 import { id as idID } from 'date-fns/locale';
-import BkLogo from './BkLogo.tsx';
+import PrintReportModal from './PrintReportModal.tsx';
 
 interface KoordinasiOrtuViewProps {
   koordinasiOrtu: KoordinasiOrtu[];
@@ -59,8 +58,7 @@ const PERIHAL_PRESETS = [
   'Perkembangan Akademik / Belajar',
   'Pemanggilan Orang Tua / Wali',
   'Pendampingan Psikologis & Emosi',
-  'Perencanaan Karir & Studi Lanjut',
-  'Lainnya'
+  'Perencanaan Karir & Studi Lanjut'
 ];
 
 export default function KoordinasiOrtuView({
@@ -69,6 +67,7 @@ export default function KoordinasiOrtuView({
   settings
 }: KoordinasiOrtuViewProps) {
   const [showForm, setShowForm] = useState(false);
+  const [showRecapPrint, setShowRecapPrint] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<'Semua' | KoordinasiOrtu['status']>('Semua');
   const [selectedMedia, setSelectedMedia] = useState('Semua');
@@ -87,6 +86,7 @@ export default function KoordinasiOrtuView({
   const [kontakOrtu, setKontakOrtu] = useState('');
   const [mediaKoordinasi, setMediaKoordinasi] = useState<KoordinasiOrtu['mediaKoordinasi']>('WhatsApp / Pesan');
   const [perihal, setPerihal] = useState('Kehadiran & Keterlambatan');
+  const [isCustomPerihal, setIsCustomPerihal] = useState(false);
   const [status, setStatus] = useState<KoordinasiOrtu['status']>('Terlaksana');
   const [guru, setGuru] = useState(activeGuru);
   const [keterangan, setKeterangan] = useState('');
@@ -95,7 +95,7 @@ export default function KoordinasiOrtuView({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
-  const classes = Array.from(new Set(siswa.map(s => s.kelas))).sort();
+  const classes = Array.from(new Set(siswa.map(s => s.kelas))).filter(Boolean).sort();
 
   const resetForm = () => {
     setFormKelasFilter('Semua');
@@ -106,6 +106,7 @@ export default function KoordinasiOrtuView({
     setKontakOrtu('');
     setMediaKoordinasi('WhatsApp / Pesan');
     setPerihal('Kehadiran & Keterlambatan');
+    setIsCustomPerihal(false);
     setStatus('Terlaksana');
     setGuru(activeGuru);
     setKeterangan('');
@@ -159,19 +160,21 @@ export default function KoordinasiOrtuView({
   const handleEdit = (item: KoordinasiOrtu) => {
     setEditingItem(item);
     setFormKelasFilter('Semua');
-    setSiswaId(item.siswaId);
-    setTanggal(item.tanggal);
-    setNamaOrtu(item.namaOrtu);
-    setHubungan(item.hubungan);
+    setSiswaId(item.siswaId || '');
+    setTanggal(item.tanggal || format(new Date(), 'yyyy-MM-dd'));
+    setNamaOrtu(item.namaOrtu || '');
+    setHubungan(item.hubungan || 'Ibu');
     setKontakOrtu(item.kontakOrtu || '');
-    setMediaKoordinasi(item.mediaKoordinasi);
-    setPerihal(item.perihal);
-    setStatus(item.status);
-    setGuru(item.guru);
-    setKeterangan(item.keterangan);
+    setMediaKoordinasi(item.mediaKoordinasi || 'WhatsApp / Pesan');
+    const itemPerihal = item.perihal || '';
+    const isPreset = PERIHAL_PRESETS.includes(itemPerihal);
+    setIsCustomPerihal(!isPreset);
+    setPerihal(itemPerihal);
+    setStatus(item.status || 'Terlaksana');
+    setGuru(item.guru || activeGuru);
+    setKeterangan(item.keterangan || '');
     setTindaklanjut(item.tindaklanjut || '');
     setShowForm(true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleQuickStatusUpdate = async (item: KoordinasiOrtu, nextStatus: KoordinasiOrtu['status']) => {
@@ -253,198 +256,232 @@ export default function KoordinasiOrtuView({
             Catatan komunikasi, pemanggilan, dan kolaborasi antara Guru BK dengan orang tua/wali siswa.
           </p>
         </div>
-        <button
-          onClick={() => {
-            resetForm();
-            setShowForm(true);
-          }}
-          className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-amber-100 whitespace-nowrap shrink-0"
-        >
-          <Plus className="w-4 h-4" /> Tambah Koordinasi
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setShowRecapPrint(true)}
+            className="bg-white hover:bg-slate-100 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200 shadow-xs whitespace-nowrap"
+          >
+            <Printer className="w-4 h-4 text-amber-600" /> Cetak Laporan
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              resetForm();
+              setShowForm(true);
+            }}
+            className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-amber-100 whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" /> Tambah Koordinasi
+          </button>
+        </div>
       </div>
 
-      {/* Form Tambah / Edit */}
+      {/* Modal Tambah / Edit */}
       {showForm && (
-        <div className="bg-white p-6 md:p-8 rounded-2xl shadow-xl border border-amber-100">
-          <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-100">
-            <div>
-              <h2 className="font-bold text-xl text-slate-800">
-                {editingItem ? 'Edit Catatan Koordinasi Orang Tua' : 'Catat Koordinasi Orang Tua Baru'}
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Lengkapi data siswa, kontak orang tua/wali, media koordinasi, dan kesepakatan bersama.
-              </p>
-            </div>
-            <button onClick={resetForm} className="text-slate-400 hover:text-slate-600 transition-colors p-1">
-              <X className="w-6 h-6" />
-            </button>
-          </div>
-
-          <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Filter Kelas Siswa</label>
-              <select
-                value={formKelasFilter}
-                onChange={(e) => setFormKelasFilter(e.target.value)}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium"
-              >
-                <option value="Semua">Semua Kelas</option>
-                {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Pilih Siswa</label>
-              <select
-                value={siswaId}
-                onChange={(e) => setSiswaId(e.target.value)}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium"
-              >
-                <option value="">-- Pilih Siswa --</option>
-                {formSiswaOptions.map(s => (
-                  <option key={s.id} value={s.id}>{s.nama} ({s.kelas})</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Tanggal Koordinasi</label>
-              <input
-                type="date"
-                value={tanggal}
-                onChange={(e) => setTanggal(e.target.value)}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Nama Orang Tua / Wali</label>
-              <input
-                type="text"
-                value={namaOrtu}
-                onChange={(e) => setNamaOrtu(e.target.value)}
-                placeholder="Nama lengkap ayah / ibu / wali..."
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Hubungan dengan Siswa</label>
-              <select
-                value={hubungan}
-                onChange={(e) => setHubungan(e.target.value as KoordinasiOrtu['hubungan'])}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium"
-              >
-                {HUBUNGAN_OPTIONS.map(opt => (
-                  <option key={opt} value={opt}>{opt}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">No. HP / WhatsApp (Opsional)</label>
-              <input
-                type="text"
-                value={kontakOrtu}
-                onChange={(e) => setKontakOrtu(e.target.value)}
-                placeholder="08xxxxxxxxxx"
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Media Koordinasi</label>
-              <select
-                value={mediaKoordinasi}
-                onChange={(e) => setMediaKoordinasi(e.target.value as KoordinasiOrtu['mediaKoordinasi'])}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium"
-              >
-                {MEDIA_OPTIONS.map(opt => (
-                  <option key={opt} value={opt}>{opt}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Perihal / Agenda</label>
-              <select
-                value={PERIHAL_PRESETS.includes(perihal) ? perihal : 'Lainnya'}
-                onChange={(e) => setPerihal(e.target.value === 'Lainnya' ? '' : e.target.value)}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium"
-              >
-                {PERIHAL_PRESETS.map(opt => (
-                  <option key={opt} value={opt}>{opt}</option>
-                ))}
-              </select>
-              {(!PERIHAL_PRESETS.includes(perihal) || perihal === '') && (
-                <input
-                  type="text"
-                  value={perihal}
-                  onChange={(e) => setPerihal(e.target.value)}
-                  placeholder="Tulis perihal koordinasi..."
-                  className="w-full mt-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 text-sm"
-                />
-              )}
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Status Koordinasi</label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as KoordinasiOrtu['status'])}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium"
-              >
-                {STATUS_OPTIONS.map(opt => (
-                  <option key={opt} value={opt}>{opt}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="md:col-span-2 lg:col-span-3 space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Guru BK Pelaksana</label>
-              <input
-                type="text"
-                readOnly
-                value={guru}
-                className="w-full p-3 bg-slate-100 border border-slate-200 rounded-xl font-bold text-slate-700 cursor-not-allowed max-w-md"
-              />
-            </div>
-
-            <div className="md:col-span-2 lg:col-span-3 space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">
-                Ringkasan Komunikasi & Respon Orang Tua
-              </label>
-              <textarea
-                value={keterangan}
-                onChange={(e) => setKeterangan(e.target.value)}
-                placeholder="Isi penyampaian dari pihak sekolah dan tanggapan/informasi dari orang tua siswa..."
-                className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium min-h-32"
-              />
-            </div>
-
-            <div className="md:col-span-2 lg:col-span-3 space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">
-                Kesepakatan & Tindak Lanjut Bersama
-              </label>
-              <textarea
-                value={tindaklanjut}
-                onChange={(e) => setTindaklanjut(e.target.value)}
-                placeholder="Kesepakatan pendampingan di rumah maupun di sekolah..."
-                className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium min-h-24"
-              />
-            </div>
-
-            <div className="md:col-span-2 lg:col-span-3">
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white px-8 py-3 rounded-xl font-bold shadow-lg shadow-amber-100 transition-all active:scale-95"
-              >
-                {editingItem ? 'Simpan Perubahan' : 'Simpan Catatan Koordinasi'}
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => !isSubmitting && resetForm()} />
+          <div className="relative bg-white w-full max-w-3xl rounded-3xl shadow-2xl border border-amber-100 max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="h-1.5 w-full bg-amber-600 shrink-0" />
+            <div className="p-6 pb-4 border-b border-slate-100 flex justify-between items-center shrink-0">
+              <div>
+                <h2 className="font-bold text-xl text-slate-800">
+                  {editingItem ? 'Edit Catatan Koordinasi Orang Tua' : 'Catat Koordinasi Orang Tua Baru'}
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Lengkapi data siswa, kontak orang tua/wali, media koordinasi, dan kesepakatan bersama.
+                </p>
+              </div>
+              <button type="button" onClick={resetForm} disabled={isSubmitting} className="text-slate-400 hover:text-slate-600 transition-colors p-1 rounded-lg hover:bg-slate-100">
+                <X className="w-6 h-6" />
               </button>
             </div>
-          </form>
+
+            <form onSubmit={handleSave} className="p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Filter Kelas Siswa</label>
+                <select
+                  value={formKelasFilter}
+                  onChange={(e) => setFormKelasFilter(e.target.value)}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium"
+                >
+                  <option value="Semua">Semua Kelas</option>
+                  {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Pilih Siswa *</label>
+                <select
+                  value={siswaId}
+                  onChange={(e) => setSiswaId(e.target.value)}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium"
+                >
+                  <option value="">-- Pilih Siswa --</option>
+                  {siswaId && !formSiswaOptions.some(s => s.id === siswaId) && (
+                    <option value={siswaId}>{siswa.find(s => s.id === siswaId)?.nama || 'Siswa Terpilih'}</option>
+                  )}
+                  {formSiswaOptions.map(s => (
+                    <option key={s.id} value={s.id}>{s.nama} ({s.kelas})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Tanggal Koordinasi *</label>
+                <input
+                  type="date"
+                  value={tanggal}
+                  onChange={(e) => setTanggal(e.target.value)}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Nama Orang Tua / Wali *</label>
+                <input
+                  type="text"
+                  value={namaOrtu}
+                  onChange={(e) => setNamaOrtu(e.target.value)}
+                  placeholder="Nama lengkap ayah / ibu / wali..."
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Hubungan dengan Siswa</label>
+                <select
+                  value={hubungan}
+                  onChange={(e) => setHubungan(e.target.value as KoordinasiOrtu['hubungan'])}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium"
+                >
+                  {HUBUNGAN_OPTIONS.map(opt => (
+                    <option key={opt} value={opt}>{opt}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">No. HP / WhatsApp</label>
+                <input
+                  type="text"
+                  value={kontakOrtu}
+                  onChange={(e) => setKontakOrtu(e.target.value)}
+                  placeholder="08xxxxxxxxxx"
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Media Koordinasi</label>
+                <select
+                  value={mediaKoordinasi}
+                  onChange={(e) => setMediaKoordinasi(e.target.value as KoordinasiOrtu['mediaKoordinasi'])}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium"
+                >
+                  {MEDIA_OPTIONS.map(opt => (
+                    <option key={opt} value={opt}>{opt}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Perihal / Agenda *</label>
+                <select
+                  value={isCustomPerihal ? 'Lainnya' : perihal}
+                  onChange={(e) => {
+                    if (e.target.value === 'Lainnya') {
+                      setIsCustomPerihal(true);
+                      setPerihal('');
+                    } else {
+                      setIsCustomPerihal(false);
+                      setPerihal(e.target.value);
+                    }
+                  }}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium"
+                >
+                  {PERIHAL_PRESETS.map(opt => (
+                    <option key={opt} value={opt}>{opt}</option>
+                  ))}
+                  <option value="Lainnya">Lainnya (Tulis Sendiri)</option>
+                </select>
+                {isCustomPerihal && (
+                  <input
+                    type="text"
+                    value={perihal}
+                    onChange={(e) => setPerihal(e.target.value)}
+                    placeholder="Tulis perihal koordinasi..."
+                    className="w-full mt-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 text-sm"
+                  />
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Status Koordinasi</label>
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value as KoordinasiOrtu['status'])}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium"
+                >
+                  {STATUS_OPTIONS.map(opt => (
+                    <option key={opt} value={opt}>{opt}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="md:col-span-2 lg:col-span-3 space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Guru BK Pelaksana</label>
+                <input
+                  type="text"
+                  readOnly
+                  value={guru}
+                  className="w-full p-3 bg-slate-100 border border-slate-200 rounded-xl font-bold text-slate-700 cursor-not-allowed max-w-md"
+                />
+              </div>
+
+              <div className="md:col-span-2 lg:col-span-3 space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">
+                  Ringkasan Komunikasi &amp; Respon Orang Tua *
+                </label>
+                <textarea
+                  value={keterangan}
+                  onChange={(e) => setKeterangan(e.target.value)}
+                  placeholder="Isi penyampaian dari pihak sekolah dan tanggapan/informasi dari orang tua siswa..."
+                  className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium min-h-24"
+                />
+              </div>
+
+              <div className="md:col-span-2 lg:col-span-3 space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">
+                  Kesepakatan &amp; Tindak Lanjut Bersama
+                </label>
+                <textarea
+                  value={tindaklanjut}
+                  onChange={(e) => setTindaklanjut(e.target.value)}
+                  placeholder="Kesepakatan pendampingan di rumah maupun di sekolah..."
+                  className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium min-h-20"
+                />
+              </div>
+
+              <div className="md:col-span-2 lg:col-span-3 pt-3 flex justify-end gap-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  disabled={isSubmitting}
+                  className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-6 py-2.5 rounded-xl font-bold text-sm transition-all"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white px-7 py-2.5 rounded-xl font-bold shadow-lg shadow-amber-100 transition-all active:scale-95 text-sm"
+                >
+                  {isSubmitting ? 'Menyimpan...' : editingItem ? 'Simpan Perubahan' : 'Simpan Catatan Koordinasi'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
@@ -569,7 +606,7 @@ export default function KoordinasiOrtuView({
 
                   {item.tindaklanjut ? (
                     <div className="p-4 bg-amber-50/60 rounded-xl border border-amber-100 space-y-1">
-                      <p className="text-xs font-bold text-amber-800 uppercase tracking-wider">Kesepakatan & Tindak Lanjut</p>
+                      <p className="text-xs font-bold text-amber-800 uppercase tracking-wider">Kesepakatan &amp; Tindak Lanjut</p>
                       <p className="text-amber-950 text-sm font-semibold leading-relaxed">{item.tindaklanjut}</p>
                     </div>
                   ) : (
@@ -650,128 +687,141 @@ export default function KoordinasiOrtuView({
         </div>
       </div>
 
-      {/* Printable Berita Acara Koordinasi Modal */}
+      {/* Printable Single Berita Acara Koordinasi Modal */}
       {printItem && (() => {
         const student = siswa.find(s => s.id === printItem.siswaId);
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-            <div className="relative bg-white w-full max-w-3xl rounded-3xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
-              <div className="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between print:hidden">
-                <div className="flex items-center gap-2">
-                  <FileText className="w-5 h-5 text-amber-600" />
-                  <span className="font-bold text-sm text-slate-800">Berita Acara Koordinasi Orang Tua</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => window.print()}
-                    className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-xl font-bold text-xs flex items-center gap-2 shadow-md shadow-amber-100 transition-all"
-                  >
-                    <Printer className="w-4 h-4" /> Cetak Sekarang
-                  </button>
-                  <button
-                    onClick={() => setPrintItem(null)}
-                    className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-200 transition-all"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
+          <PrintReportModal
+            title="Berita Acara Koordinasi Orang Tua"
+            reportHeading="BERITA ACARA KOORDINASI DENGAN ORANG TUA / WALI"
+            defaultNomor={`BK-KO/${format(new Date(printItem.tanggal), 'yyyy/MM')}/${printItem.id.substring(0, 5)}`}
+            defaultTanggal={printItem.tanggal}
+            guruNama={printItem.guru || activeGuru}
+            leftSignature={{
+              label: 'Orang Tua / Wali Siswa',
+              name: printItem.namaOrtu
+            }}
+            onClose={() => setPrintItem(null)}
+          >
+            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+              <div className="grid grid-cols-3 gap-2">
+                <span className="font-bold text-slate-500">Nama Siswa:</span>
+                <span className="col-span-2 font-bold text-slate-900">{student?.nama || '-'}</span>
               </div>
-
-              <div className="p-8 overflow-y-auto space-y-6 text-slate-800 font-sans print:p-0 print:m-0">
-                <div className="flex items-center justify-between border-b-2 border-slate-800 pb-4">
-                  <div className="flex items-center gap-3">
-                    <BkLogo className="w-12 h-12" />
-                    <div>
-                      <h2 className="font-black text-lg text-slate-900 uppercase tracking-tight">SMA MUHAMMADIYAH SINGAPARNA</h2>
-                      <p className="text-xs font-bold text-amber-700 tracking-wide uppercase">Layanan Bimbingan dan Konseling (BK)</p>
-                      <p className="text-[10px] text-slate-500">Jl. Panyingkiran No. 37, Singaparna, Kab. Tasikmalaya</p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Lampiran BK-OR</span>
-                  </div>
-                </div>
-
-                <div className="text-center space-y-1">
-                  <h3 className="text-base font-black uppercase tracking-wider text-slate-900 underline">
-                    BERITA ACARA KOORDINASI DENGAN ORANG TUA / WALI
-                  </h3>
-                  <p className="text-xs text-slate-500 font-medium tabular-nums">
-                    Nomor: KO/{format(new Date(printItem.tanggal), 'yyyy/MM')}/{printItem.id.substring(0, 5)}
-                  </p>
-                </div>
-
-                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs space-y-2">
-                  <div className="grid grid-cols-3 gap-2">
-                    <span className="font-bold text-slate-500">Nama Siswa:</span>
-                    <span className="col-span-2 font-bold text-slate-900">{student?.nama || '-'}</span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <span className="font-bold text-slate-500">Kelas / Jenis Kelamin:</span>
-                    <span className="col-span-2 font-medium text-slate-900">{student?.kelas} / {student?.jk}</span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <span className="font-bold text-slate-500">Orang Tua / Wali:</span>
-                    <span className="col-span-2 font-bold text-slate-900">
-                      {printItem.namaOrtu} ({printItem.hubungan}){printItem.kontakOrtu ? ` · ${printItem.kontakOrtu}` : ''}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <span className="font-bold text-slate-500">Tanggal & Media:</span>
-                    <span className="col-span-2 font-medium text-slate-900">
-                      {format(new Date(printItem.tanggal), 'EEEE, dd MMMM yyyy', { locale: idID })} · {printItem.mediaKoordinasi}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <span className="font-bold text-slate-500">Perihal:</span>
-                    <span className="col-span-2 font-medium text-slate-900">{printItem.perihal}</span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <span className="font-bold text-slate-500">Status:</span>
-                    <span className="col-span-2 font-bold text-slate-900">{printItem.status}</span>
-                  </div>
-                </div>
-
-                <div className="space-y-4 text-xs">
-                  <div>
-                    <h4 className="font-bold text-slate-800 uppercase tracking-wide mb-1 border-b border-slate-200 pb-1">
-                      A. Ringkasan Komunikasi & Respon Orang Tua:
-                    </h4>
-                    <p className="text-slate-700 leading-relaxed whitespace-pre-line p-2 bg-slate-50/50 rounded-lg">
-                      {printItem.keterangan}
-                    </p>
-                  </div>
-
-                  <div>
-                    <h4 className="font-bold text-slate-800 uppercase tracking-wide mb-1 border-b border-slate-200 pb-1">
-                      B. Kesepakatan & Tindak Lanjut:
-                    </h4>
-                    <p className="text-slate-700 leading-relaxed whitespace-pre-line p-2 bg-slate-50/50 rounded-lg italic">
-                      {printItem.tindaklanjut || 'Belum ada tindak lanjut khusus yang dicatat.'}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-8 pt-6 text-xs text-center">
-                  <div className="space-y-16">
-                    <div>
-                      <p className="font-medium text-slate-600">Orang Tua / Wali Siswa</p>
-                    </div>
-                    <p className="font-bold text-slate-900 underline">{printItem.namaOrtu}</p>
-                  </div>
-                  <div className="space-y-16">
-                    <div>
-                      <p className="font-medium text-slate-600">Singaparna, {format(new Date(printItem.tanggal), 'dd MMMM yyyy', { locale: idID })}</p>
-                      <p className="font-medium text-slate-600">Guru Bimbingan & Konseling</p>
-                    </div>
-                    <p className="font-bold text-slate-900 underline">{printItem.guru}</p>
-                  </div>
-                </div>
+              <div className="grid grid-cols-3 gap-2">
+                <span className="font-bold text-slate-500">Kelas / Jenis Kelamin:</span>
+                <span className="col-span-2 font-medium text-slate-900">{student?.kelas} / {student?.jk}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <span className="font-bold text-slate-500">Orang Tua / Wali:</span>
+                <span className="col-span-2 font-bold text-slate-900">
+                  {printItem.namaOrtu} ({printItem.hubungan}){printItem.kontakOrtu ? ` · ${printItem.kontakOrtu}` : ''}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <span className="font-bold text-slate-500">Tanggal &amp; Media:</span>
+                <span className="col-span-2 font-medium text-slate-900">
+                  {format(new Date(printItem.tanggal), 'EEEE, dd MMMM yyyy', { locale: idID })} · {printItem.mediaKoordinasi}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <span className="font-bold text-slate-500">Perihal:</span>
+                <span className="col-span-2 font-medium text-slate-900">{printItem.perihal}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <span className="font-bold text-slate-500">Status:</span>
+                <span className="col-span-2 font-bold text-slate-900">{printItem.status}</span>
               </div>
             </div>
-          </div>
+
+            <div className="space-y-4">
+              <div>
+                <h4 className="font-bold text-slate-800 uppercase tracking-wide mb-1 border-b border-slate-200 pb-1">
+                  A. Ringkasan Komunikasi &amp; Respon Orang Tua:
+                </h4>
+                <p className="text-slate-700 leading-relaxed whitespace-pre-line p-2.5 bg-slate-50/50 rounded-lg">
+                  {printItem.keterangan}
+                </p>
+              </div>
+
+              <div>
+                <h4 className="font-bold text-slate-800 uppercase tracking-wide mb-1 border-b border-slate-200 pb-1">
+                  B. Kesepakatan &amp; Tindak Lanjut:
+                </h4>
+                <p className="text-slate-700 leading-relaxed whitespace-pre-line p-2.5 bg-slate-50/50 rounded-lg italic">
+                  {printItem.tindaklanjut || 'Belum ada tindak lanjut khusus yang dicatat.'}
+                </p>
+              </div>
+            </div>
+          </PrintReportModal>
         );
       })()}
+
+      {/* Recap Print Modal */}
+      {showRecapPrint && (
+        <PrintReportModal
+          title="Cetak Laporan Rekapitulasi Koordinasi Orang Tua"
+          reportHeading="LAPORAN REKAPITULASI KOORDINASI ORANG TUA / WALI SISWA"
+          defaultNomor={`BK-RKO/${new Date().getFullYear()}/${String(new Date().getMonth() + 1).padStart(2, '0')}`}
+          guruNama={activeGuru}
+          onClose={() => setShowRecapPrint(false)}
+        >
+          <div className="flex flex-wrap justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs">
+            <span><strong>Status:</strong> {selectedStatus}</span>
+            <span><strong>Media:</strong> {selectedMedia}</span>
+            <span><strong>Kelas:</strong> {selectedKelas}</span>
+            <span><strong>Total Catatan:</strong> {filteredRecords.length}</span>
+          </div>
+
+          <table className="w-full border-collapse border border-slate-300 text-xs">
+            <thead>
+              <tr className="bg-slate-100 text-slate-800">
+                <th className="border border-slate-300 px-2 py-2 text-center w-9">No</th>
+                <th className="border border-slate-300 px-2 py-2 text-center w-24">Tanggal</th>
+                <th className="border border-slate-300 px-2 py-2 text-left">Siswa</th>
+                <th className="border border-slate-300 px-2 py-2 text-left">Orang Tua / Wali</th>
+                <th className="border border-slate-300 px-2 py-2 text-left">Perihal &amp; Media</th>
+                <th className="border border-slate-300 px-2 py-2 text-center w-24">Status</th>
+                <th className="border border-slate-300 px-2 py-2 text-left">Hasil &amp; Tindak Lanjut</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredRecords.map((item, idx) => {
+                const student = siswa.find(s => s.id === item.siswaId);
+                return (
+                  <tr key={item.id}>
+                    <td className="border border-slate-300 px-2 py-1.5 text-center tabular-nums">{idx + 1}</td>
+                    <td className="border border-slate-300 px-2 py-1.5 text-center tabular-nums">{format(new Date(item.tanggal), 'dd/MM/yyyy')}</td>
+                    <td className="border border-slate-300 px-2 py-1.5 font-medium">
+                      {student ? `${student.nama} (${student.kelas})` : '-'}
+                    </td>
+                    <td className="border border-slate-300 px-2 py-1.5">
+                      <div className="font-semibold">{item.namaOrtu}</div>
+                      <div className="text-[10px] text-slate-500">{item.hubungan}{item.kontakOrtu ? ` · ${item.kontakOrtu}` : ''}</div>
+                    </td>
+                    <td className="border border-slate-300 px-2 py-1.5">
+                      <div className="font-medium">{item.perihal}</div>
+                      <div className="text-[10px] text-slate-500">{item.mediaKoordinasi}</div>
+                    </td>
+                    <td className="border border-slate-300 px-2 py-1.5 text-center font-semibold">{item.status}</td>
+                    <td className="border border-slate-300 px-2 py-1.5">
+                      <div>{item.keterangan}</div>
+                      {item.tindaklanjut && <div className="text-[10px] text-slate-600 italic mt-0.5">TL: {item.tindaklanjut}</div>}
+                    </td>
+                  </tr>
+                );
+              })}
+              {filteredRecords.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="border border-slate-300 px-3 py-6 text-center text-slate-400 italic">
+                    Tidak ada catatan koordinasi untuk dicetak.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </PrintReportModal>
+      )}
 
       {/* Delete Modal */}
       {deleteId && (
@@ -793,6 +843,7 @@ export default function KoordinasiOrtuView({
               </p>
               <div className="flex gap-3">
                 <button
+                  type="button"
                   onClick={() => setDeleteId(null)}
                   disabled={isSubmitting}
                   className="flex-1 px-4 py-3 rounded-xl font-bold text-slate-500 bg-slate-100 hover:bg-slate-200 transition-all"
@@ -800,6 +851,7 @@ export default function KoordinasiOrtuView({
                   Batal
                 </button>
                 <button
+                  type="button"
                   onClick={handleDelete}
                   disabled={isSubmitting}
                   className="flex-1 px-4 py-3 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-lg shadow-rose-200 transition-all flex items-center justify-center gap-2"

@@ -4,15 +4,12 @@ import {
   Search, 
   Trash2, 
   Calendar,
-  Clock,
-  UserCheck,
-  AlertCircle,
   Edit2,
   UserPlus,
   X,
-  FileText
+  Printer
 } from 'lucide-react';
-import { Siswa, Keterlambatan, DAFTAR_KELAS_MUDASPA } from '../types.ts';
+import { Siswa, Keterlambatan, Settings, DAFTAR_KELAS_MUDASPA } from '../types.ts';
 import { 
   collection, 
   addDoc, 
@@ -24,17 +21,23 @@ import {
 import { db, OperationType, handleFirestoreError } from '../lib/firebase.ts';
 import { format } from 'date-fns';
 import { id as idID } from 'date-fns/locale';
+import PrintReportModal from './PrintReportModal.tsx';
 
 interface KeterlambatanViewProps {
   keterlambatan: Keterlambatan[];
   siswa: Siswa[];
+  settings: Settings;
 }
 
-export default function KeterlambatanView({ keterlambatan, siswa }: KeterlambatanViewProps) {
+export default function KeterlambatanView({ keterlambatan, siswa, settings }: KeterlambatanViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [showPrintModal, setShowPrintModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+
+  const activeGuru = settings.guru_nama || settings.guru1_nama || 'Jundi Jundulloh, S.Pd';
   
+  const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   
@@ -47,6 +50,16 @@ export default function KeterlambatanView({ keterlambatan, siswa }: Keterlambata
   const [newSiswaNama, setNewSiswaNama] = useState('');
   const [newSiswaKelas, setNewSiswaKelas] = useState('');
 
+  const resetForm = () => {
+    setEditingId(null);
+    setSiswaId('');
+    setTanggal(format(new Date(), 'yyyy-MM-dd'));
+    setIsAddingSiswa(false);
+    setNewSiswaNama('');
+    setNewSiswaKelas('');
+    setShowForm(false);
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!siswaId || !tanggal) {
@@ -54,7 +67,7 @@ export default function KeterlambatanView({ keterlambatan, siswa }: Keterlambata
       return;
     }
 
-    setIsDeleting(true);
+    setIsSaving(true);
     try {
       if (editingId) {
         await updateDoc(doc(db, 'keterlambatan', editingId), {
@@ -62,7 +75,6 @@ export default function KeterlambatanView({ keterlambatan, siswa }: Keterlambata
           tanggal,
           updatedAt: serverTimestamp()
         });
-        setEditingId(null);
       } else {
         await addDoc(collection(db, 'keterlambatan'), {
           siswaId,
@@ -70,28 +82,27 @@ export default function KeterlambatanView({ keterlambatan, siswa }: Keterlambata
           createdAt: serverTimestamp()
         });
       }
-      setSiswaId('');
-      setTanggal(format(new Date(), 'yyyy-MM-dd'));
-      setShowForm(false);
+      resetForm();
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'keterlambatan');
     } finally {
-      setIsDeleting(false);
+      setIsSaving(false);
     }
   };
 
   const handleQuickAddSiswa = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newSiswaNama || !newSiswaKelas) {
+    if (!newSiswaNama.trim() || !newSiswaKelas) {
       alert('Nama dan Kelas wajib diisi!');
       return;
     }
+    setIsSaving(true);
     try {
       const docRef = await addDoc(collection(db, 'siswa'), {
-        nama: newSiswaNama,
+        nama: newSiswaNama.trim(),
         kelas: newSiswaKelas,
         jk: 'Laki-laki',
-        createdAt: new Date().toISOString()
+        createdAt: serverTimestamp()
       });
       setSiswaId(docRef.id);
       setIsAddingSiswa(false);
@@ -99,15 +110,17 @@ export default function KeterlambatanView({ keterlambatan, siswa }: Keterlambata
       setNewSiswaKelas('');
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'siswa');
+    } finally {
+      setIsSaving(false);
     }
   };
 
   const handleEdit = (k: Keterlambatan) => {
+    setIsAddingSiswa(false);
     setEditingId(k.id);
-    setSiswaId(k.siswaId);
-    setTanggal(k.tanggal);
+    setSiswaId(k.siswaId || '');
+    setTanggal(k.tanggal || format(new Date(), 'yyyy-MM-dd'));
     setShowForm(true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleDelete = async () => {
@@ -127,94 +140,137 @@ export default function KeterlambatanView({ keterlambatan, siswa }: Keterlambata
   const [selectedKelas, setSelectedKelas] = useState<string>('Semua');
 
   const classes = Array.from(new Set([...DAFTAR_KELAS_MUDASPA, ...siswa.map(s => s.kelas)])).filter(Boolean).sort();
+  const sortedSiswa = [...siswa].sort((a, b) => a.nama.localeCompare(b.nama));
 
-  const filteredKeterlambatan = keterlambatan.filter(k => {
-    const targetSiswa = siswa.find(s => s.id === k.siswaId);
-    if (!targetSiswa) return false;
-    
-    const matchesSearch = targetSiswa.nama.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesKelas = selectedKelas === 'Semua' || targetSiswa.kelas === selectedKelas;
+  const filteredKeterlambatan = keterlambatan
+    .filter(k => {
+      const targetSiswa = siswa.find(s => s.id === k.siswaId);
+      if (!targetSiswa) return false;
+      
+      const matchesSearch = targetSiswa.nama.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesKelas = selectedKelas === 'Semua' || targetSiswa.kelas === selectedKelas;
 
-    return matchesSearch && matchesKelas;
-  });
+      return matchesSearch && matchesKelas;
+    })
+    .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900 tracking-tight text-orange-600">Presensi Terlambat</h1>
+          <h1 className="text-3xl font-bold text-orange-600 tracking-tight">Presensi Terlambat</h1>
           <p className="text-slate-500 text-sm mt-1">Pencatatan harian siswa yang datang terlambat.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setShowPrintModal(true)}
+            className="bg-white hover:bg-slate-100 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200 shadow-xs"
+          >
+            <Printer className="w-4 h-4 text-orange-600" /> Cetak Laporan
+          </button>
           <button 
-            onClick={() => { setEditingId(null); setSiswaId(''); setShowForm(!showForm); }}
+            type="button"
+            onClick={() => { resetForm(); setShowForm(true); }}
             className="bg-orange-600 hover:bg-orange-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-orange-100"
           >
-            {showForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-            {showForm ? 'Batal' : 'Catat Terlambat'}
+            <Plus className="w-4 h-4" /> Catat Terlambat
           </button>
         </div>
       </div>
 
+      {/* Modal Tambah / Edit Keterlambatan */}
       {showForm && (
-        <div className="bg-white p-8 rounded-2xl shadow-xl border border-orange-100 relative overflow-hidden animate-in fade-in slide-in-from-top-4 duration-300">
-          <div className="absolute top-0 left-0 w-full h-1 bg-orange-600" />
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="font-bold text-xl text-slate-800">{editingId ? 'Edit Catatan Terlambat' : 'Catat Keterlambatan Baru'}</h2>
-            <button 
-              onClick={() => setIsAddingSiswa(!isAddingSiswa)} 
-              className="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1"
-            >
-              <UserPlus className="w-4 h-4" /> {isAddingSiswa ? 'Kembali Pilih Siswa' : 'Tambah Siswa Cepat'}
-            </button>
-          </div>
-
-          {isAddingSiswa ? (
-            <form onSubmit={handleQuickAddSiswa} className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <input 
-                placeholder="Nama Lengkap Siswa..."
-                value={newSiswaNama} onChange={e => setNewSiswaNama(e.target.value)}
-                className="p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium"
-                required
-              />
-              <select 
-                value={newSiswaKelas} onChange={e => setNewSiswaKelas(e.target.value)}
-                className="p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium"
-                required
-              >
-                <option value="">-- Pilih Kelas --</option>
-                {DAFTAR_KELAS_MUDASPA.map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
-              <button type="submit" className="bg-indigo-600 text-white font-bold rounded-xl py-3 shadow-lg shadow-indigo-100">Simpan & Pilih</button>
-            </form>
-          ) : (
-            <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Pilih Siswa</label>
-                <select 
-                  value={siswaId} onChange={(e) => setSiswaId(e.target.value)}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 font-medium"
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => !isSaving && resetForm()} />
+          <div className="relative bg-white w-full max-w-xl rounded-3xl shadow-2xl border border-orange-100 overflow-hidden">
+            <div className="h-1.5 w-full bg-orange-600" />
+            <div className="p-6 pb-4 border-b border-slate-100 flex justify-between items-center">
+              <div>
+                <h2 className="font-bold text-xl text-slate-800">{editingId ? 'Edit Catatan Terlambat' : 'Catat Keterlambatan Baru'}</h2>
+                <button 
+                  type="button"
+                  onClick={() => setIsAddingSiswa(!isAddingSiswa)} 
+                  className="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 mt-1"
                 >
-                  <option value="">-- Pilih --</option>
-                  {siswa.sort((a,b) => a.nama.localeCompare(b.nama)).map(s => <option key={s.id} value={s.id}>{s.nama} ({s.kelas})</option>)}
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Tanggal</label>
-                <input 
-                  type="date"
-                  value={tanggal} onChange={(e) => setTanggal(e.target.value)}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 font-medium"
-                />
-              </div>
-              <div className="flex items-end">
-                <button type="submit" className="w-full bg-orange-600 text-white font-bold h-[46px] rounded-xl shadow-lg shadow-orange-100 flex items-center justify-center gap-2">
-                  {editingId ? <Edit2 className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-                  {editingId ? 'Simpan Perubahan' : 'Masukkan Data'}
+                  <UserPlus className="w-3.5 h-3.5" /> {isAddingSiswa ? 'Kembali Pilih Siswa' : 'Tambah Siswa Cepat'}
                 </button>
               </div>
-            </form>
-          )}
+              <button type="button" onClick={resetForm} disabled={isSaving} className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100">
+                <X className="w-6 h-6" />
+              </button>
+            </div>
+
+            <div className="p-6">
+              {isAddingSiswa ? (
+                <form onSubmit={handleQuickAddSiswa} className="space-y-4">
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Nama Lengkap Siswa *</label>
+                    <input 
+                      placeholder="Nama Lengkap Siswa..."
+                      value={newSiswaNama} onChange={e => setNewSiswaNama(e.target.value)}
+                      className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Kelas *</label>
+                    <select 
+                      value={newSiswaKelas} onChange={e => setNewSiswaKelas(e.target.value)}
+                      className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium"
+                      required
+                    >
+                      <option value="">-- Pilih Kelas --</option>
+                      {DAFTAR_KELAS_MUDASPA.map(c => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </div>
+                  <div className="pt-2 flex justify-end gap-3">
+                    <button type="button" onClick={() => setIsAddingSiswa(false)} className="px-5 py-2.5 rounded-xl font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 text-sm">
+                      Kembali
+                    </button>
+                    <button type="submit" disabled={isSaving} className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold px-6 py-2.5 rounded-xl shadow-lg shadow-indigo-100 text-sm">
+                      {isSaving ? 'Menyimpan...' : 'Simpan & Pilih'}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <form onSubmit={handleSave} className="space-y-4">
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Pilih Siswa *</label>
+                    <select 
+                      value={siswaId} onChange={(e) => setSiswaId(e.target.value)}
+                      className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 font-medium"
+                      required
+                    >
+                      <option value="">-- Pilih Siswa --</option>
+                      {siswaId && !siswa.some(s => s.id === siswaId) && (
+                        <option value={siswaId}>Siswa Terpilih</option>
+                      )}
+                      {sortedSiswa.map(s => <option key={s.id} value={s.id}>{s.nama} ({s.kelas})</option>)}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Tanggal *</label>
+                    <input 
+                      type="date"
+                      value={tanggal} onChange={(e) => setTanggal(e.target.value)}
+                      className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 font-medium"
+                      required
+                    />
+                  </div>
+                  <div className="pt-3 flex justify-end gap-3 border-t border-slate-100">
+                    <button type="button" onClick={resetForm} disabled={isSaving} className="px-6 py-2.5 rounded-xl font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 text-sm">
+                      Batal
+                    </button>
+                    <button type="submit" disabled={isSaving} className="bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-bold px-7 py-2.5 rounded-xl shadow-lg shadow-orange-100 flex items-center justify-center gap-2 text-sm">
+                      {editingId ? <Edit2 className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                      {isSaving ? 'Menyimpan...' : editingId ? 'Simpan Perubahan' : 'Masukkan Data'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -263,7 +319,7 @@ export default function KeterlambatanView({ keterlambatan, siswa }: Keterlambata
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredKeterlambatan.sort((a, b) => b.tanggal.localeCompare(a.tanggal)).map((k) => {
+              {filteredKeterlambatan.map((k) => {
                 const targetSiswa = siswa.find(s => s.id === k.siswaId);
                 if (!targetSiswa) return null;
                 return (
@@ -280,10 +336,10 @@ export default function KeterlambatanView({ keterlambatan, siswa }: Keterlambata
                     </td>
                     <td className="px-6 py-4 text-right">
                       <div className="flex justify-end gap-1">
-                        <button onClick={() => handleEdit(k)} className="p-2 text-indigo-400 hover:text-indigo-600 hover:bg-white rounded-lg transition-all">
+                        <button type="button" onClick={() => handleEdit(k)} className="p-2 text-indigo-500 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-all" title="Edit">
                           <Edit2 className="w-4 h-4" />
                         </button>
-                        <button onClick={() => setDeleteId(k.id)} className="p-2 text-rose-300 hover:text-rose-600 hover:bg-white rounded-lg transition-all">
+                        <button type="button" onClick={() => setDeleteId(k.id)} className="p-2 text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all" title="Hapus">
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
@@ -302,6 +358,56 @@ export default function KeterlambatanView({ keterlambatan, siswa }: Keterlambata
           </table>
         </div>
       </div>
+
+      {/* Printable Report Modal */}
+      {showPrintModal && (
+        <PrintReportModal
+          title="Cetak Laporan Presensi Terlambat"
+          reportHeading="LAPORAN REKAPITULASI KETERLAMBATAN SISWA"
+          defaultNomor={`BK-PT/${new Date().getFullYear()}/${String(new Date().getMonth() + 1).padStart(2, '0')}`}
+          guruNama={activeGuru}
+          onClose={() => setShowPrintModal(false)}
+        >
+          <div className="flex flex-wrap justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs">
+            <span><strong>Filter Kelas:</strong> {selectedKelas}</span>
+            <span><strong>Total Kejadian:</strong> {filteredKeterlambatan.length} Catatan</span>
+          </div>
+
+          <table className="w-full border-collapse border border-slate-300 text-xs">
+            <thead>
+              <tr className="bg-slate-100 text-slate-800">
+                <th className="border border-slate-300 px-3 py-2 text-center w-12">No</th>
+                <th className="border border-slate-300 px-3 py-2 text-center w-36">Tanggal</th>
+                <th className="border border-slate-300 px-3 py-2 text-left">Nama Siswa</th>
+                <th className="border border-slate-300 px-3 py-2 text-center w-24">Kelas</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredKeterlambatan.map((k, idx) => {
+                const targetSiswa = siswa.find(s => s.id === k.siswaId);
+                return (
+                  <tr key={k.id}>
+                    <td className="border border-slate-300 px-3 py-1.5 text-center tabular-nums">{idx + 1}</td>
+                    <td className="border border-slate-300 px-3 py-1.5 text-center tabular-nums">
+                      {format(new Date(k.tanggal), 'dd MMMM yyyy', { locale: idID })}
+                    </td>
+                    <td className="border border-slate-300 px-3 py-1.5 font-semibold">{targetSiswa?.nama || '-'}</td>
+                    <td className="border border-slate-300 px-3 py-1.5 text-center">{targetSiswa?.kelas || '-'}</td>
+                  </tr>
+                );
+              })}
+              {filteredKeterlambatan.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="border border-slate-300 px-3 py-6 text-center text-slate-400 italic">
+                    Tidak ada data keterlambatan untuk dicetak.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </PrintReportModal>
+      )}
+
       {/* Delete Confirmation Modal */}
       {deleteId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -319,6 +425,7 @@ export default function KeterlambatanView({ keterlambatan, siswa }: Keterlambata
               </p>
               <div className="flex gap-3">
                 <button 
+                  type="button"
                   onClick={() => setDeleteId(null)}
                   disabled={isDeleting}
                   className="flex-1 px-4 py-3 rounded-xl font-bold text-slate-500 bg-slate-100 hover:bg-slate-200 transition-all font-sans"
@@ -326,6 +433,7 @@ export default function KeterlambatanView({ keterlambatan, siswa }: Keterlambata
                   Batal
                 </button>
                 <button 
+                  type="button"
                   onClick={handleDelete}
                   disabled={isDeleting}
                   className="flex-1 px-4 py-3 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-lg shadow-rose-200 transition-all flex items-center justify-center gap-2 font-sans"

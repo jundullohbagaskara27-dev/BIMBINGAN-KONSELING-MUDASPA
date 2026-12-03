@@ -7,7 +7,8 @@ import {
   X,
   UserCheck,
   User,
-  Phone
+  Phone,
+  Printer
 } from 'lucide-react';
 import { Siswa, Konsultasi, Settings } from '../types.ts';
 import {
@@ -21,6 +22,7 @@ import {
 import { db, OperationType, handleFirestoreError } from '../lib/firebase.ts';
 import { format } from 'date-fns';
 import { id as idID } from 'date-fns/locale';
+import PrintReportModal from './PrintReportModal.tsx';
 
 interface KonsultasiViewProps {
   konsultasi: Konsultasi[];
@@ -36,12 +38,16 @@ const PERAN_OPTIONS: Konsultasi['peranKonsulti'][] = [
   'Lainnya'
 ];
 
+const LAYANAN_OPTIONS = ['Pribadi', 'Sosial', 'Akademik', 'Karir'];
+
 export default function KonsultasiView({
   konsultasi,
   siswa,
   settings
 }: KonsultasiViewProps) {
   const [showForm, setShowForm] = useState(false);
+  const [showRecapPrint, setShowRecapPrint] = useState(false);
+  const [printItem, setPrintItem] = useState<Konsultasi | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedPeran, setSelectedPeran] = useState('Semua');
   const [selectedKelas, setSelectedKelas] = useState('Semua');
@@ -64,7 +70,8 @@ export default function KonsultasiView({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
-  const classes = Array.from(new Set(siswa.map(s => s.kelas))).sort();
+  const classes = Array.from(new Set(siswa.map(s => s.kelas))).filter(Boolean).sort();
+  const isCustomLayanan = Boolean(layanan && !LAYANAN_OPTIONS.includes(layanan));
 
   const resetForm = () => {
     setFormKelasFilter('Semua');
@@ -126,18 +133,17 @@ export default function KonsultasiView({
   const handleEdit = (item: Konsultasi) => {
     setEditingItem(item);
     setFormKelasFilter('Semua');
-    setSiswaId(item.siswaId);
-    setTanggal(item.tanggal);
-    setKonsultiNama(item.konsultiNama);
-    setPeranKonsulti(item.peranKonsulti);
+    setSiswaId(item.siswaId || '');
+    setTanggal(item.tanggal || format(new Date(), 'yyyy-MM-dd'));
+    setKonsultiNama(item.konsultiNama || '');
+    setPeranKonsulti(item.peranKonsulti || 'Orang Tua / Wali');
     setKontakKonsulti(item.kontakKonsulti || '');
-    setLayanan(item.layanan);
-    setTopik(item.topik);
-    setGuru(item.guru);
-    setKeterangan(item.keterangan);
+    setLayanan(item.layanan || '');
+    setTopik(item.topik || '');
+    setGuru(item.guru || activeGuru);
+    setKeterangan(item.keterangan || '');
     setTindaklanjut(item.tindaklanjut || '');
     setShowForm(true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleDelete = async () => {
@@ -182,171 +188,195 @@ export default function KonsultasiView({
             Dokumentasi konsultasi dengan orang tua, wali kelas, guru mata pelajaran, atau pihak terkait mengenai siswa.
           </p>
         </div>
-        <button
-          onClick={() => {
-            resetForm();
-            setShowForm(true);
-          }}
-          className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-teal-100 whitespace-nowrap shrink-0"
-        >
-          <Plus className="w-4 h-4" /> Tambah Konsultasi
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setShowRecapPrint(true)}
+            className="bg-white hover:bg-slate-100 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200 shadow-xs whitespace-nowrap"
+          >
+            <Printer className="w-4 h-4 text-teal-600" /> Cetak Laporan
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              resetForm();
+              setShowForm(true);
+            }}
+            className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-teal-100 whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" /> Tambah Konsultasi
+          </button>
+        </div>
       </div>
 
+      {/* Modal Tambah / Edit Konsultasi */}
       {showForm && (
-        <div className="bg-white p-6 md:p-8 rounded-2xl shadow-xl border border-teal-100">
-          <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-100">
-            <div>
-              <h2 className="font-bold text-xl text-slate-800">
-                {editingItem ? 'Edit Catatan Konsultasi' : 'Catat Sesi Konsultasi Baru'}
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Catat identitas konsulti (pihak yang berkonsultasi), siswa terkait, pokok bahasan, dan kesepakatan.
-              </p>
-            </div>
-            <button onClick={resetForm} className="text-slate-400 hover:text-slate-600 transition-colors p-1">
-              <X className="w-6 h-6" />
-            </button>
-          </div>
-
-          <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Filter Kelas Siswa</label>
-              <select
-                value={formKelasFilter}
-                onChange={(e) => setFormKelasFilter(e.target.value)}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
-              >
-                <option value="Semua">Semua Kelas</option>
-                {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Siswa Terkait</label>
-              <select
-                value={siswaId}
-                onChange={(e) => setSiswaId(e.target.value)}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
-              >
-                <option value="">-- Pilih Siswa --</option>
-                {formSiswaOptions.map(s => (
-                  <option key={s.id} value={s.id}>{s.nama} ({s.kelas})</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Tanggal Konsultasi</label>
-              <input
-                type="date"
-                value={tanggal}
-                onChange={(e) => setTanggal(e.target.value)}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Nama Konsulti (Pihak Bertanya)</label>
-              <input
-                type="text"
-                value={konsultiNama}
-                onChange={(e) => setKonsultiNama(e.target.value)}
-                placeholder="Nama Orang Tua / Wali Kelas / Guru..."
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Peran Konsulti</label>
-              <select
-                value={peranKonsulti}
-                onChange={(e) => setPeranKonsulti(e.target.value as Konsultasi['peranKonsulti'])}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
-              >
-                {PERAN_OPTIONS.map(opt => (
-                  <option key={opt} value={opt}>{opt}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">No. HP / Kontak (Opsional)</label>
-              <input
-                type="text"
-                value={kontakKonsulti}
-                onChange={(e) => setKontakKonsulti(e.target.value)}
-                placeholder="08xxxxxxxxxx"
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Bidang Layanan</label>
-              <select
-                value={layanan}
-                onChange={(e) => setLayanan(e.target.value)}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
-              >
-                <option value="">-- Pilih Bidang --</option>
-                <option>Pribadi</option>
-                <option>Sosial</option>
-                <option>Akademik</option>
-                <option>Karir</option>
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Topik / Hal yang Dikonsultasikan</label>
-              <input
-                type="text"
-                value={topik}
-                onChange={(e) => setTopik(e.target.value)}
-                placeholder="Contoh: Penurunan nilai, kehadiran, adaptasi kelas..."
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Konsultan (Guru BK)</label>
-              <input
-                type="text"
-                readOnly
-                value={guru}
-                className="w-full p-3 bg-slate-100 border border-slate-200 rounded-xl font-bold text-slate-700 cursor-not-allowed"
-              />
-            </div>
-
-            <div className="md:col-span-2 lg:col-span-3 space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Hasil Pembahasan Konsultasi</label>
-              <textarea
-                value={keterangan}
-                onChange={(e) => setKeterangan(e.target.value)}
-                placeholder="Uraian kondisi siswa, masukan dari pihak konsulti, dan saran/pendampingan yang disepakati..."
-                className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium min-h-32"
-              />
-            </div>
-
-            <div className="md:col-span-2 lg:col-span-3 space-y-1">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Kesepakatan & Tindak Lanjut</label>
-              <textarea
-                value={tindaklanjut}
-                onChange={(e) => setTindaklanjut(e.target.value)}
-                placeholder="Langkah konkret yang dilakukan bersama orang tua / wali kelas / guru..."
-                className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium min-h-24"
-              />
-            </div>
-
-            <div className="md:col-span-2 lg:col-span-3">
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white px-8 py-3 rounded-xl font-bold shadow-lg shadow-teal-100 transition-all active:scale-95"
-              >
-                {editingItem ? 'Simpan Perubahan' : 'Simpan Catatan Konsultasi'}
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => !isSubmitting && resetForm()} />
+          <div className="relative bg-white w-full max-w-3xl rounded-3xl shadow-2xl border border-teal-100 max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="h-1.5 w-full bg-teal-600 shrink-0" />
+            <div className="p-6 pb-4 border-b border-slate-100 flex justify-between items-center shrink-0">
+              <div>
+                <h2 className="font-bold text-xl text-slate-800">
+                  {editingItem ? 'Edit Catatan Konsultasi' : 'Catat Sesi Konsultasi Baru'}
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Catat identitas konsulti (pihak yang berkonsultasi), siswa terkait, pokok bahasan, dan kesepakatan.
+                </p>
+              </div>
+              <button type="button" onClick={resetForm} disabled={isSubmitting} className="text-slate-400 hover:text-slate-600 transition-colors p-1 rounded-lg hover:bg-slate-100">
+                <X className="w-6 h-6" />
               </button>
             </div>
-          </form>
+
+            <form onSubmit={handleSave} className="p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Filter Kelas Siswa</label>
+                <select
+                  value={formKelasFilter}
+                  onChange={(e) => setFormKelasFilter(e.target.value)}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
+                >
+                  <option value="Semua">Semua Kelas</option>
+                  {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Siswa Terkait *</label>
+                <select
+                  value={siswaId}
+                  onChange={(e) => setSiswaId(e.target.value)}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
+                >
+                  <option value="">-- Pilih Siswa --</option>
+                  {siswaId && !formSiswaOptions.some(s => s.id === siswaId) && (
+                    <option value={siswaId}>{siswa.find(s => s.id === siswaId)?.nama || 'Siswa Terpilih'}</option>
+                  )}
+                  {formSiswaOptions.map(s => (
+                    <option key={s.id} value={s.id}>{s.nama} ({s.kelas})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Tanggal Konsultasi *</label>
+                <input
+                  type="date"
+                  value={tanggal}
+                  onChange={(e) => setTanggal(e.target.value)}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Nama Konsulti *</label>
+                <input
+                  type="text"
+                  value={konsultiNama}
+                  onChange={(e) => setKonsultiNama(e.target.value)}
+                  placeholder="Nama Orang Tua / Wali Kelas / Guru..."
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Peran Konsulti *</label>
+                <select
+                  value={peranKonsulti}
+                  onChange={(e) => setPeranKonsulti(e.target.value as Konsultasi['peranKonsulti'])}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
+                >
+                  {PERAN_OPTIONS.map(opt => (
+                    <option key={opt} value={opt}>{opt}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">No. HP / Kontak</label>
+                <input
+                  type="text"
+                  value={kontakKonsulti}
+                  onChange={(e) => setKontakKonsulti(e.target.value)}
+                  placeholder="08xxxxxxxxxx"
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Bidang Layanan *</label>
+                <select
+                  value={layanan}
+                  onChange={(e) => setLayanan(e.target.value)}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
+                >
+                  <option value="">-- Pilih Bidang --</option>
+                  {isCustomLayanan && <option value={layanan}>{layanan}</option>}
+                  {LAYANAN_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Topik / Hal Konsultasi *</label>
+                <input
+                  type="text"
+                  value={topik}
+                  onChange={(e) => setTopik(e.target.value)}
+                  placeholder="Penurunan nilai, kehadiran, adaptasi..."
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Konsultan (Guru BK)</label>
+                <input
+                  type="text"
+                  readOnly
+                  value={guru}
+                  className="w-full p-3 bg-slate-100 border border-slate-200 rounded-xl font-bold text-slate-700 cursor-not-allowed"
+                />
+              </div>
+
+              <div className="md:col-span-2 lg:col-span-3 space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Hasil Pembahasan Konsultasi *</label>
+                <textarea
+                  value={keterangan}
+                  onChange={(e) => setKeterangan(e.target.value)}
+                  placeholder="Uraian kondisi siswa, masukan dari pihak konsulti, dan saran/pendampingan yang disepakati..."
+                  className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium min-h-24"
+                />
+              </div>
+
+              <div className="md:col-span-2 lg:col-span-3 space-y-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Kesepakatan &amp; Tindak Lanjut</label>
+                <textarea
+                  value={tindaklanjut}
+                  onChange={(e) => setTindaklanjut(e.target.value)}
+                  placeholder="Langkah konkret yang dilakukan bersama orang tua / wali kelas / guru..."
+                  className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium min-h-20"
+                />
+              </div>
+
+              <div className="md:col-span-2 lg:col-span-3 pt-3 flex justify-end gap-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  disabled={isSubmitting}
+                  className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-6 py-2.5 rounded-xl font-bold text-sm transition-all"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white px-7 py-2.5 rounded-xl font-bold shadow-lg shadow-teal-100 transition-all active:scale-95 text-sm"
+                >
+                  {isSubmitting ? 'Menyimpan...' : editingItem ? 'Simpan Perubahan' : 'Simpan Catatan Konsultasi'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
@@ -444,7 +474,7 @@ export default function KonsultasiView({
 
                   {item.tindaklanjut ? (
                     <div className="p-4 bg-teal-50/60 rounded-xl border border-teal-100 space-y-1">
-                      <p className="text-xs font-bold text-teal-700 uppercase tracking-wider">Kesepakatan & Tindak Lanjut</p>
+                      <p className="text-xs font-bold text-teal-700 uppercase tracking-wider">Kesepakatan &amp; Tindak Lanjut</p>
                       <p className="text-teal-950 text-sm font-semibold leading-relaxed">{item.tindaklanjut}</p>
                     </div>
                   ) : (
@@ -454,21 +484,34 @@ export default function KonsultasiView({
                   )}
                 </div>
 
-                <div className="bg-slate-50 px-4 py-2.5 flex justify-end gap-2 border-t border-slate-100">
+                <div className="bg-slate-50 px-4 py-2.5 flex items-center justify-between border-t border-slate-100">
                   <button
-                    onClick={() => handleEdit(item)}
-                    className="p-2 text-indigo-500 hover:text-indigo-700 hover:bg-white rounded-lg transition-all"
-                    title="Edit"
+                    type="button"
+                    onClick={() => setPrintItem(item)}
+                    className="text-xs font-bold text-slate-600 hover:text-teal-700 flex items-center gap-1.5 py-1 px-2.5 rounded-lg hover:bg-white transition-all"
+                    title="Cetak Catatan Konsultasi"
                   >
-                    <Edit2 className="w-4 h-4" />
+                    <Printer className="w-3.5 h-3.5" /> Cetak Catatan
                   </button>
-                  <button
-                    onClick={() => setDeleteId(item.id)}
-                    className="p-2 text-rose-500 hover:text-rose-700 hover:bg-white rounded-lg transition-all"
-                    title="Hapus"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleEdit(item)}
+                      className="p-2 text-indigo-500 hover:text-indigo-700 hover:bg-white rounded-lg transition-all"
+                      title="Edit"
+                    >
+                      <Edit2 className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteId(item.id)}
+                      className="p-2 text-rose-500 hover:text-rose-700 hover:bg-white rounded-lg transition-all"
+                      title="Hapus"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               </div>
             );
@@ -492,6 +535,127 @@ export default function KonsultasiView({
         </div>
       </div>
 
+      {/* Single Session Print Modal */}
+      {printItem && (() => {
+        const student = siswa.find(s => s.id === printItem.siswaId);
+        return (
+          <PrintReportModal
+            title="Cetak Catatan Layanan Konsultasi"
+            reportHeading="CATATAN PELAKSANAAN LAYANAN KONSULTASI"
+            defaultNomor={`BK-KSL/${format(new Date(printItem.tanggal), 'yyyy/MM')}/${printItem.id.substring(0, 5)}`}
+            defaultTanggal={printItem.tanggal}
+            guruNama={printItem.guru || activeGuru}
+            leftSignature={{
+              label: `Pihak Konsulti (${printItem.peranKonsulti})`,
+              name: printItem.konsultiNama
+            }}
+            onClose={() => setPrintItem(null)}
+          >
+            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+              <div className="grid grid-cols-3 gap-2">
+                <span className="font-bold text-slate-500">Topik Konsultasi:</span>
+                <span className="col-span-2 font-bold text-slate-900">{printItem.topik}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <span className="font-bold text-slate-500">Siswa Terkait:</span>
+                <span className="col-span-2 font-bold text-slate-900">{student ? `${student.nama} (${student.kelas})` : '-'}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <span className="font-bold text-slate-500">Nama &amp; Peran Konsulti:</span>
+                <span className="col-span-2 font-medium text-slate-900">
+                  {printItem.konsultiNama} ({printItem.peranKonsulti}){printItem.kontakKonsulti ? ` · ${printItem.kontakKonsulti}` : ''}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <span className="font-bold text-slate-500">Hari / Tanggal:</span>
+                <span className="col-span-2 font-medium text-slate-900">
+                  {format(new Date(printItem.tanggal), 'EEEE, dd MMMM yyyy', { locale: idID })} · Bidang {printItem.layanan}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <h4 className="font-bold text-slate-800 uppercase tracking-wide mb-1 border-b border-slate-200 pb-1">
+                  A. Hasil Pembahasan Konsultasi:
+                </h4>
+                <p className="text-slate-700 leading-relaxed whitespace-pre-line p-2.5 bg-slate-50/50 rounded-lg">
+                  {printItem.keterangan}
+                </p>
+              </div>
+              <div>
+                <h4 className="font-bold text-slate-800 uppercase tracking-wide mb-1 border-b border-slate-200 pb-1">
+                  B. Kesepakatan &amp; Tindak Lanjut:
+                </h4>
+                <p className="text-slate-700 leading-relaxed whitespace-pre-line p-2.5 bg-slate-50/50 rounded-lg italic">
+                  {printItem.tindaklanjut || 'Belum ada tindak lanjut khusus yang dicatat.'}
+                </p>
+              </div>
+            </div>
+          </PrintReportModal>
+        );
+      })()}
+
+      {/* Recap Print Modal */}
+      {showRecapPrint && (
+        <PrintReportModal
+          title="Cetak Laporan Rekapitulasi Konsultasi"
+          reportHeading="LAPORAN REKAPITULASI LAYANAN KONSULTASI"
+          defaultNomor={`BK-RKSL/${new Date().getFullYear()}/${String(new Date().getMonth() + 1).padStart(2, '0')}`}
+          guruNama={activeGuru}
+          onClose={() => setShowRecapPrint(false)}
+        >
+          <div className="flex flex-wrap justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs">
+            <span><strong>Peran Konsulti:</strong> {selectedPeran}</span>
+            <span><strong>Filter Kelas:</strong> {selectedKelas}</span>
+            <span><strong>Total Konsultasi:</strong> {filteredRecords.length} Sesi</span>
+          </div>
+
+          <table className="w-full border-collapse border border-slate-300 text-xs">
+            <thead>
+              <tr className="bg-slate-100 text-slate-800">
+                <th className="border border-slate-300 px-2 py-2 text-center w-9">No</th>
+                <th className="border border-slate-300 px-2 py-2 text-center w-24">Tanggal</th>
+                <th className="border border-slate-300 px-2 py-2 text-left">Siswa</th>
+                <th className="border border-slate-300 px-2 py-2 text-left">Konsulti</th>
+                <th className="border border-slate-300 px-2 py-2 text-left">Topik</th>
+                <th className="border border-slate-300 px-2 py-2 text-left">Hasil &amp; Tindak Lanjut</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredRecords.map((item, idx) => {
+                const student = siswa.find(s => s.id === item.siswaId);
+                return (
+                  <tr key={item.id}>
+                    <td className="border border-slate-300 px-2 py-1.5 text-center tabular-nums">{idx + 1}</td>
+                    <td className="border border-slate-300 px-2 py-1.5 text-center tabular-nums">{format(new Date(item.tanggal), 'dd/MM/yyyy')}</td>
+                    <td className="border border-slate-300 px-2 py-1.5 font-medium">
+                      {student ? `${student.nama} (${student.kelas})` : '-'}
+                    </td>
+                    <td className="border border-slate-300 px-2 py-1.5">
+                      <div className="font-semibold">{item.konsultiNama}</div>
+                      <div className="text-[10px] text-slate-500">{item.peranKonsulti}</div>
+                    </td>
+                    <td className="border border-slate-300 px-2 py-1.5">{item.topik}</td>
+                    <td className="border border-slate-300 px-2 py-1.5">
+                      <div>{item.keterangan}</div>
+                      {item.tindaklanjut && <div className="text-[10px] text-slate-600 italic mt-0.5">TL: {item.tindaklanjut}</div>}
+                    </td>
+                  </tr>
+                );
+              })}
+              {filteredRecords.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="border border-slate-300 px-3 py-6 text-center text-slate-400 italic">
+                    Tidak ada catatan konsultasi untuk dicetak.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </PrintReportModal>
+      )}
+
       {/* Delete Modal */}
       {deleteId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -512,6 +676,7 @@ export default function KonsultasiView({
               </p>
               <div className="flex gap-3">
                 <button
+                  type="button"
                   onClick={() => setDeleteId(null)}
                   disabled={isSubmitting}
                   className="flex-1 px-4 py-3 rounded-xl font-bold text-slate-500 bg-slate-100 hover:bg-slate-200 transition-all"
@@ -519,6 +684,7 @@ export default function KonsultasiView({
                   Batal
                 </button>
                 <button
+                  type="button"
                   onClick={handleDelete}
                   disabled={isSubmitting}
                   className="flex-1 px-4 py-3 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-lg shadow-rose-200 transition-all flex items-center justify-center gap-2"

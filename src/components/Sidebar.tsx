@@ -47,7 +47,7 @@ export default function Sidebar({ currentPage, onNavigate, onLogout }: SidebarPr
   };
 
   return (
-    <aside className="w-20 lg:w-72 bg-indigo-900 h-screen flex flex-col shadow-2xl transition-all duration-300">
+    <aside className="w-20 lg:w-72 bg-indigo-900 h-screen flex flex-col shadow-2xl transition-all duration-300 print:hidden">
       <div className="p-3.5 lg:p-5 border-b border-indigo-800 flex items-center gap-3 justify-center lg:justify-start">
         <BkLogo className="w-10 h-10 shrink-0 drop-shadow-md" />
         <div className="hidden lg:block">

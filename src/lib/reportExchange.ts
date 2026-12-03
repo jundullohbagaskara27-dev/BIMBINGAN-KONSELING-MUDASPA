@@ -15,6 +15,7 @@ import {
   HomeVisit,
   Pelanggaran,
   Keterlambatan,
+  CatatanPerkembangan,
   DAFTAR_KELAS_MUDASPA
 } from '../types.ts';
 
@@ -26,7 +27,8 @@ export type MenuKey =
   | 'bimbingankelompok'
   | 'konsultasi'
   | 'koordinasiortu'
-  | 'homevisit';
+  | 'homevisit'
+  | 'catatanperkembangan';
 
 export interface AllMenuData {
   siswa: Siswa[];
@@ -37,6 +39,7 @@ export interface AllMenuData {
   konsultasi: Konsultasi[];
   koordinasiOrtu: KoordinasiOrtu[];
   homeVisit: HomeVisit[];
+  catatanPerkembangan: CatatanPerkembangan[];
 }
 
 export interface RecapClassRow {
@@ -49,6 +52,7 @@ export interface RecapClassRow {
   konsultasi: number;
   koordinasiOrtu: number;
   homeVisit: number;
+  catatanPerkembangan: number;
   totalLayanan: number;
 }
 
@@ -64,6 +68,7 @@ export interface RecapStudentRow {
   konsultasi: number;
   koordinasiOrtu: number;
   homeVisit: number;
+  catatanPerkembangan: number;
   totalAktivitas: number;
 }
 
@@ -97,7 +102,8 @@ export const MENU_LABELS: Record<MenuKey, string> = {
   bimbingankelompok: 'Bimbingan Kelompok',
   konsultasi: 'Konsultasi',
   koordinasiortu: 'Koordinasi Orang Tua',
-  homevisit: 'Home Visit'
+  homevisit: 'Home Visit',
+  catatanperkembangan: 'Catatan Perkembangan'
 };
 
 export const ALL_MENU_KEYS: MenuKey[] = [
@@ -108,7 +114,8 @@ export const ALL_MENU_KEYS: MenuKey[] = [
   'bimbingankelompok',
   'konsultasi',
   'koordinasiortu',
-  'homevisit'
+  'homevisit',
+  'catatanperkembangan'
 ];
 
 export function normalizeName(name: string): string {
@@ -168,6 +175,7 @@ export function buildClassRecap(data: AllMenuData): RecapClassRow[] {
       konsultasi: 0,
       koordinasiOrtu: 0,
       homeVisit: 0,
+      catatanPerkembangan: 0,
       totalLayanan: 0
     });
   }
@@ -186,6 +194,7 @@ export function buildClassRecap(data: AllMenuData): RecapClassRow[] {
         konsultasi: 0,
         koordinasiOrtu: 0,
         homeVisit: 0,
+        catatanPerkembangan: 0,
         totalLayanan: 0
       };
       map.set(key, row);
@@ -247,6 +256,13 @@ export function buildClassRecap(data: AllMenuData): RecapClassRow[] {
     row.totalLayanan += 1;
   });
 
+  data.catatanPerkembangan.forEach(cp => {
+    const s = siswaMap.get(cp.siswaId);
+    const row = ensureRow(s?.kelas || 'Lainnya');
+    row.catatanPerkembangan += 1;
+    row.totalLayanan += 1;
+  });
+
   return Array.from(map.values()).filter(
     r => r.siswa > 0 || r.totalLayanan > 0
   );
@@ -267,6 +283,7 @@ export function buildStudentRecap(data: AllMenuData): RecapStudentRow[] {
       konsultasi: 0,
       koordinasiOrtu: 0,
       homeVisit: 0,
+      catatanPerkembangan: 0,
       totalAktivitas: 0
     });
   });
@@ -291,6 +308,7 @@ export function buildStudentRecap(data: AllMenuData): RecapStudentRow[] {
   data.konsultasi.forEach(ks => bump(ks.siswaId, 'konsultasi'));
   data.koordinasiOrtu.forEach(ko => bump(ko.siswaId, 'koordinasiOrtu'));
   data.homeVisit.forEach(hv => bump(hv.siswaId, 'homeVisit'));
+  data.catatanPerkembangan.forEach(cp => bump(cp.siswaId, 'catatanPerkembangan'));
 
   return Array.from(counts.values()).sort((a, b) => {
     const kCmp = a.kelas.localeCompare(b.kelas);
@@ -324,6 +342,7 @@ export function exportAllToExcel(
     [6, 'Konsultasi', data.konsultasi.length],
     [7, 'Koordinasi Orang Tua', data.koordinasiOrtu.length],
     [8, 'Home Visit', data.homeVisit.length],
+    [9, 'Catatan Perkembangan', data.catatanPerkembangan.length],
     [
       '',
       'TOTAL CATATAN LAYANAN BK (NON-MASTER SISWA)',
@@ -333,7 +352,8 @@ export function exportAllToExcel(
         data.bimbinganKelompok.length +
         data.konsultasi.length +
         data.koordinasiOrtu.length +
-        data.homeVisit.length
+        data.homeVisit.length +
+        data.catatanPerkembangan.length
     ],
     [],
     ['B. REKAPITULASI LAYANAN PER KELAS'],
@@ -347,6 +367,7 @@ export function exportAllToExcel(
       'Konsultasi',
       'Koordinasi Ortu',
       'Home Visit',
+      'Catatan Perkembangan',
       'Total Layanan'
     ],
     ...classRecap.map(r => [
@@ -359,6 +380,7 @@ export function exportAllToExcel(
       r.konsultasi,
       r.koordinasiOrtu,
       r.homeVisit,
+      r.catatanPerkembangan,
       r.totalLayanan
     ])
   ];
@@ -373,6 +395,7 @@ export function exportAllToExcel(
     { wch: 12 },
     { wch: 16 },
     { wch: 12 },
+    { wch: 20 },
     { wch: 15 }
   ];
   XLSX.utils.book_append_sheet(wb, wsRekap, 'Rekap Semua Menu');
@@ -392,6 +415,7 @@ export function exportAllToExcel(
       Konsultasi: r.konsultasi,
       'Koordinasi Ortu': r.koordinasiOrtu,
       'Home Visit': r.homeVisit,
+      'Catatan Perkembangan': r.catatanPerkembangan,
       'Total Aktivitas': r.totalAktivitas
     }))
   );
@@ -542,6 +566,27 @@ export function exportAllToExcel(
   );
   XLSX.utils.book_append_sheet(wb, wsHomeVisit, 'Home Visit');
 
+  // Sheet 11: Catatan Perkembangan
+  const wsCatatan = XLSX.utils.json_to_sheet(
+    data.catatanPerkembangan.map((cp, idx) => {
+      const s = siswaMap.get(cp.siswaId);
+      return {
+        No: idx + 1,
+        Tanggal: cp.tanggal,
+        Semester: cp.semester,
+        'Nama Siswa': s?.nama || cp.siswaId,
+        Kelas: s?.kelas || '-',
+        Aspek: cp.aspek,
+        Status: cp.statusPerkembangan,
+        'Kondisi Awal': cp.kondisiAwal || '',
+        'Uraian Perkembangan': cp.catatan,
+        Rekomendasi: cp.rekomendasi || '',
+        'Guru BK': cp.guru
+      };
+    })
+  );
+  XLSX.utils.book_append_sheet(wb, wsCatatan, 'Catatan Perkembangan');
+
   const dateTag = new Date().toISOString().split('T')[0];
   XLSX.writeFile(wb, `BK_MUDASPA_Rekap_Semua_Laporan_${dateTag}.xlsx`);
 }
@@ -658,6 +703,24 @@ export function downloadImportTemplateExcel(guruNama: string) {
     ]),
     'Home Visit'
   );
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet([
+      {
+        Tanggal: today,
+        Semester: 'Ganjil',
+        'Nama Siswa': 'CONTOH NAMA SISWA',
+        Kelas: 'XII-1',
+        Aspek: 'Pribadi',
+        Status: 'Baik / Kondusif',
+        'Kondisi Awal': 'Siswa aktif mengikuti kegiatan belajar',
+        'Uraian Perkembangan': 'Menunjukkan peningkatan disiplin dan tanggung jawab.',
+        Rekomendasi: 'Pertahankan capaian positif.',
+        'Guru BK': guruNama
+      }
+    ]),
+    'Catatan Perkembangan'
+  );
 
   XLSX.writeFile(wb, 'Template_Impor_Semua_Laporan_BK_MUDASPA.xlsx');
 }
@@ -723,6 +786,13 @@ export function exportAllToCsv(data: AllMenuData, guruNama: string) {
     const s = siswaMap.get(h.siswaId);
     csvContent += `${escape(s?.nama || h.siswaId)},${escape(s?.kelas || '')},${escape(h.tanggal)},${escape(h.layanan)},${escape(h.guru)},${escape(h.keterangan)},${escape(h.tindaklanjut)}\n`;
   });
+  csvContent += '\n';
+
+  csvContent += '=== DATA CATATAN PERKEMBANGAN ===\nSiswa,Kelas,Tanggal,Semester,Aspek,Status,Kondisi Awal,Uraian,Rekomendasi,Guru\n';
+  data.catatanPerkembangan.forEach(cp => {
+    const s = siswaMap.get(cp.siswaId);
+    csvContent += `${escape(s?.nama || cp.siswaId)},${escape(s?.kelas || '')},${escape(cp.tanggal)},${escape(cp.semester)},${escape(cp.aspek)},${escape(cp.statusPerkembangan)},${escape(cp.kondisiAwal || '')},${escape(cp.catatan)},${escape(cp.rekomendasi || '')},${escape(cp.guru)}\n`;
+  });
 
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
@@ -746,7 +816,8 @@ export function exportAllToJson(data: AllMenuData, guruNama: string) {
       bimbingankelompok: data.bimbinganKelompok,
       konsultasi: data.konsultasi,
       koordinasiortu: data.koordinasiOrtu,
-      homevisit: data.homeVisit
+      homevisit: data.homeVisit,
+      catatanperkembangan: data.catatanPerkembangan
     }
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
@@ -773,6 +844,7 @@ function detectMenuFromSheetName(sheetName: string): MenuKey | null {
   if (norm.includes('konsultasi')) return 'konsultasi';
   if (norm.includes('koordinasi') || norm.includes('ortu') || norm.includes('orangtua')) return 'koordinasiortu';
   if (norm.includes('homevisit') || norm.includes('kunjungan')) return 'homevisit';
+  if (norm.includes('perkembangan') || norm.includes('catatan')) return 'catatanperkembangan';
   return null;
 }
 
@@ -809,7 +881,8 @@ function emptyMenuRecord<T>(init: () => T): Record<MenuKey, T> {
     bimbingankelompok: init(),
     konsultasi: init(),
     koordinasiortu: init(),
-    homevisit: init()
+    homevisit: init(),
+    catatanperkembangan: init()
   };
 }
 
@@ -875,6 +948,12 @@ export async function parseImportFile(
       existingData.homeVisit.map(hv => {
         const s = siswaById.get(hv.siswaId);
         return `${normalizeName(s?.nama || hv.siswaId)}|${hv.tanggal}|${normalizeName(hv.layanan)}`;
+      })
+    ),
+    catatanperkembangan: new Set(
+      existingData.catatanPerkembangan.map(cp => {
+        const s = siswaById.get(cp.siswaId);
+        return `${normalizeName(s?.nama || cp.siswaId)}|${cp.tanggal}|${normalizeName(cp.aspek)}|${normalizeName(cp.catatan).slice(0, 30)}`;
       })
     )
   };
@@ -1100,6 +1179,40 @@ export async function parseImportFile(
           payload: { tanggal, layanan, guru, keterangan, tindaklanjut },
           studentHint: { nama, kelas }
         });
+      } else if (menu === 'catatanperkembangan') {
+        const nama = getField(row, ['Nama Siswa', 'Siswa', 'Nama', 'siswaId']);
+        const kelas = getField(row, ['Kelas', 'kelas']);
+        const tanggal = normalizeDateStr(getRawField(row, ['Tanggal', 'tanggal']));
+        const semester = getField(row, ['Semester', 'semester']) || 'Ganjil';
+        const aspek = getField(row, ['Aspek', 'Aspek Perkembangan', 'aspek']) || 'Pribadi';
+        const statusRaw = getField(row, ['Status', 'Status Perkembangan', 'statusPerkembangan']) || 'Baik / Kondusif';
+        const validStatus = ['Baik / Kondusif', 'Berkembang Positif', 'Perlu Pendampingan', 'Prioritas Khusus'];
+        const statusPerkembangan = validStatus.includes(statusRaw) ? statusRaw : 'Baik / Kondusif';
+        const kondisiAwal = getField(row, ['Kondisi Awal', 'kondisiAwal']);
+        const catatan = getField(row, ['Uraian Perkembangan', 'Uraian', 'Catatan', 'catatan']);
+        const rekomendasi = getField(row, ['Rekomendasi', 'Tindak Lanjut', 'rekomendasi']);
+        const guru = getField(row, ['Guru BK', 'Guru', 'guru']) || defaultGuru;
+        if (!nama || !catatan) continue;
+        const dedupKey = `${normalizeName(nama)}|${tanggal}|${normalizeName(aspek)}|${normalizeName(catatan).slice(0, 30)}`;
+        if (dedupSets.catatanperkembangan.has(dedupKey)) {
+          duplicatesSkipped.catatanperkembangan += 1;
+          continue;
+        }
+        dedupSets.catatanperkembangan.add(dedupKey);
+        ensureStudentHint(nama, kelas);
+        items.catatanperkembangan.push({
+          payload: {
+            tanggal,
+            semester,
+            aspek,
+            statusPerkembangan,
+            kondisiAwal,
+            catatan,
+            rekomendasi,
+            guru
+          },
+          studentHint: { nama, kelas }
+        });
       }
     }
   };
@@ -1119,7 +1232,9 @@ export async function parseImportFile(
       ['koordinasiortu', 'koordinasiortu'],
       ['koordinasiOrtu', 'koordinasiortu'],
       ['homevisit', 'homevisit'],
-      ['homeVisit', 'homevisit']
+      ['homeVisit', 'homevisit'],
+      ['catatanperkembangan', 'catatanperkembangan'],
+      ['catatanPerkembangan', 'catatanperkembangan']
     ];
 
     // Map backup JSON student IDs to student names so cross-reference survives
@@ -1294,7 +1409,8 @@ export async function commitImportToFirestore(
     'keterlambatan',
     'konsultasi',
     'koordinasiortu',
-    'homevisit'
+    'homevisit',
+    'catatanperkembangan'
   ];
 
   for (const menu of simpleSingleStudentMenus) {

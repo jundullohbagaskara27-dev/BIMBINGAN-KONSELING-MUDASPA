@@ -144,6 +144,24 @@
       "properties": {
         "guru_nama": { "type": "string" }
       }
+    },
+    "CatatanPerkembangan": {
+      "title": "Catatan Perkembangan Siswa",
+      "description": "Catatan perkembangan berkala untuk setiap peserta didik",
+      "type": "object",
+      "properties": {
+        "siswaId": { "type": "string" },
+        "tanggal": { "type": "string", "format": "date-time" },
+        "semester": { "type": "string" },
+        "aspek": { "type": "string" },
+        "statusPerkembangan": { "type": "string" },
+        "kondisiAwal": { "type": "string" },
+        "catatan": { "type": "string" },
+        "rekomendasi": { "type": "string" },
+        "guru": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["siswaId", "tanggal", "aspek", "statusPerkembangan", "catatan", "guru"]
     }
   },
   "firestore": {
@@ -178,6 +196,10 @@
     "keterlambatan": {
       "schema": "Keterlambatan",
       "description": "Koleksi data keterlambatan"
+    },
+    "catatanperkembangan": {
+      "schema": "CatatanPerkembangan",
+      "description": "Koleksi catatan perkembangan setiap siswa"
     },
     "settings": {
       "schema": "Settings",

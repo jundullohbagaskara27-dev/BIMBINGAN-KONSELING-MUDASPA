@@ -8,7 +8,7 @@ import {
   getDocFromServer 
 } from 'firebase/firestore';
 import { db, OperationType, handleFirestoreError } from './lib/firebase.ts';
-import { Siswa, Konseling, BimbinganKelompok, Konsultasi, KoordinasiOrtu, HomeVisit, Pelanggaran, Keterlambatan, Settings } from './types.ts';
+import { Siswa, Konseling, BimbinganKelompok, Konsultasi, KoordinasiOrtu, HomeVisit, Pelanggaran, Keterlambatan, CatatanPerkembangan, Settings } from './types.ts';
 import Login from './components/Login.tsx';
 import Sidebar from './components/Sidebar.tsx';
 import Dashboard from './components/Dashboard.tsx';
@@ -20,12 +20,13 @@ import KoordinasiOrtuView from './components/KoordinasiOrtuView.tsx';
 import HomeVisitView from './components/HomeVisitView.tsx';
 import PelanggaranView from './components/PelanggaranView.tsx';
 import KeterlambatanView from './components/KeterlambatanView.tsx';
+import CatatanPerkembanganView from './components/CatatanPerkembanganView.tsx';
 import SettingsView from './components/SettingsView.tsx';
 import AnalisisView from './components/AnalisisView.tsx';
 import TindakLanjutView from './components/TindakLanjutView.tsx';
 import { motion, AnimatePresence } from 'motion/react';
 
-type Page = 'dashboard' | 'siswa' | 'pelanggaran' | 'konseling' | 'bimbingankelompok' | 'konsultasi' | 'koordinasiortu' | 'homevisit' | 'keterlambatan' | 'pengaturan' | 'analisis' | 'tindaklanjut';
+type Page = 'dashboard' | 'siswa' | 'pelanggaran' | 'konseling' | 'bimbingankelompok' | 'konsultasi' | 'koordinasiortu' | 'homevisit' | 'catatanperkembangan' | 'keterlambatan' | 'pengaturan' | 'analisis' | 'tindaklanjut';
 
 export default function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -39,6 +40,7 @@ export default function App() {
   const [homeVisit, setHomeVisit] = useState<HomeVisit[]>([]);
   const [pelanggaran, setPelanggaran] = useState<Pelanggaran[]>([]);
   const [keterlambatan, setKeterlambatan] = useState<Keterlambatan[]>([]);
+  const [catatanPerkembangan, setCatatanPerkembangan] = useState<CatatanPerkembangan[]>([]);
   const [settings, setSettings] = useState<Settings>({
     guru_nama: 'Jundi Jundulloh, S.Pd'
   });
@@ -113,6 +115,13 @@ export default function App() {
       (error) => handleFirestoreError(error, OperationType.GET, 'keterlambatan')
     );
 
+    const unsubCatatanPerkembangan = onSnapshot(query(collection(db, 'catatanperkembangan'), orderBy('tanggal', 'desc')), 
+      (snapshot) => {
+        setCatatanPerkembangan(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CatatanPerkembangan)));
+      }, 
+      (error) => handleFirestoreError(error, OperationType.GET, 'catatanperkembangan')
+    );
+
     const unsubSettings = onSnapshot(doc(db, 'settings', 'config'), 
       (snapshot) => {
         if (snapshot.exists()) {
@@ -136,6 +145,7 @@ export default function App() {
       unsubHomeVisit();
       unsubPelanggaran();
       unsubKeterlambatan();
+      unsubCatatanPerkembangan();
       unsubSettings();
     };
   }, []);
@@ -160,6 +170,8 @@ export default function App() {
         return <KoordinasiOrtuView koordinasiOrtu={koordinasiOrtu} siswa={siswa} settings={settings} />;
       case 'homevisit':
         return <HomeVisitView homeVisit={homeVisit} siswa={siswa} settings={settings} />;
+      case 'catatanperkembangan':
+        return <CatatanPerkembanganView catatanPerkembangan={catatanPerkembangan} siswa={siswa} konseling={konseling} bimbinganKelompok={bimbinganKelompok} konsultasi={konsultasi} koordinasiOrtu={koordinasiOrtu} homeVisit={homeVisit} pelanggaran={pelanggaran} keterlambatan={keterlambatan} settings={settings} />;
       case 'pelanggaran':
         return <PelanggaranView pelanggaran={pelanggaran} siswa={siswa} settings={settings} />;
       case 'keterlambatan':
@@ -177,7 +189,8 @@ export default function App() {
           homeVisit={homeVisit}
           pelanggaran={pelanggaran}
           keterlambatan={keterlambatan}
-          allDataCount={siswa.length + konseling.length + bimbinganKelompok.length + konsultasi.length + koordinasiOrtu.length + homeVisit.length + pelanggaran.length + keterlambatan.length} 
+          catatanPerkembangan={catatanPerkembangan}
+          allDataCount={siswa.length + konseling.length + bimbinganKelompok.length + konsultasi.length + koordinasiOrtu.length + homeVisit.length + pelanggaran.length + keterlambatan.length + catatanPerkembangan.length} 
         />;
       case 'analisis':
         return <AnalisisView siswa={siswa} konseling={konseling} bimbinganKelompok={bimbinganKelompok} konsultasi={konsultasi} koordinasiOrtu={koordinasiOrtu} homeVisit={homeVisit} pelanggaran={pelanggaran} keterlambatan={keterlambatan} settings={settings} />;

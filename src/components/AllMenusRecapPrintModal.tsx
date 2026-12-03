@@ -30,7 +30,8 @@ export default function AllMenusRecapPrintModal({
     data.bimbinganKelompok.length +
     data.konsultasi.length +
     data.koordinasiOrtu.length +
-    data.homeVisit.length;
+    data.homeVisit.length +
+    data.catatanPerkembangan.length;
 
   return (
     <PrintReportModal
@@ -87,6 +88,10 @@ export default function AllMenusRecapPrintModal({
             <div className="text-slate-500">Home Visit</div>
             <div className="font-bold text-sm text-slate-900 tabular-nums">{data.homeVisit.length}</div>
           </div>
+          <div className="bg-white border border-slate-200 rounded p-2">
+            <div className="text-slate-500">Catatan Perkembangan</div>
+            <div className="font-bold text-sm text-slate-900 tabular-nums">{data.catatanPerkembangan.length}</div>
+          </div>
         </div>
       </div>
 
@@ -107,6 +112,7 @@ export default function AllMenusRecapPrintModal({
               <th className="border border-slate-400 px-1.5 py-1 text-center">Konsultasi</th>
               <th className="border border-slate-400 px-1.5 py-1 text-center">Koord. Ortu</th>
               <th className="border border-slate-400 px-1.5 py-1 text-center">Home Visit</th>
+              <th className="border border-slate-400 px-1.5 py-1 text-center">Perkembangan</th>
               <th className="border border-slate-400 px-1.5 py-1 text-center">Total</th>
             </tr>
           </thead>
@@ -122,6 +128,7 @@ export default function AllMenusRecapPrintModal({
                 <td className="border border-slate-400 px-1.5 py-1 text-center tabular-nums">{r.konsultasi}</td>
                 <td className="border border-slate-400 px-1.5 py-1 text-center tabular-nums">{r.koordinasiOrtu}</td>
                 <td className="border border-slate-400 px-1.5 py-1 text-center tabular-nums">{r.homeVisit}</td>
+                <td className="border border-slate-400 px-1.5 py-1 text-center tabular-nums">{r.catatanPerkembangan}</td>
                 <td className="border border-slate-400 px-1.5 py-1 text-center font-bold tabular-nums">{r.totalLayanan}</td>
               </tr>
             ))}
@@ -428,11 +435,54 @@ export default function AllMenusRecapPrintModal({
         </div>
       )}
 
-      {/* Bagian IX (Opsional): Daftar Siswa */}
+      {/* Bagian IX: Catatan Perkembangan Siswa */}
+      {data.catatanPerkembangan.length > 0 && (
+        <div className="space-y-1.5 pt-2">
+          <h4 className="font-bold text-xs uppercase tracking-wide text-slate-800">
+            IX. Catatan Perkembangan Siswa ({data.catatanPerkembangan.length})
+          </h4>
+          <table className="w-full border-collapse border border-slate-400 text-[10px]">
+            <thead>
+              <tr className="bg-slate-100">
+                <th className="border border-slate-400 px-1.5 py-1 w-8 text-center">No</th>
+                <th className="border border-slate-400 px-2 py-1 w-20 text-left">Tanggal</th>
+                <th className="border border-slate-400 px-2 py-1 text-left">Nama Siswa</th>
+                <th className="border border-slate-400 px-1.5 py-1 w-14 text-center">Kelas</th>
+                <th className="border border-slate-400 px-2 py-1 w-20 text-left">Aspek</th>
+                <th className="border border-slate-400 px-2 py-1 w-24 text-left">Status</th>
+                <th className="border border-slate-400 px-2 py-1 text-left">Uraian &amp; Rekomendasi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.catatanPerkembangan.map((cp, idx) => {
+                const s = siswaMap.get(cp.siswaId);
+                return (
+                  <tr key={cp.id}>
+                    <td className="border border-slate-400 px-1.5 py-1 text-center">{idx + 1}</td>
+                    <td className="border border-slate-400 px-2 py-1 tabular-nums">{cp.tanggal}</td>
+                    <td className="border border-slate-400 px-2 py-1 font-medium">{s?.nama || cp.siswaId}</td>
+                    <td className="border border-slate-400 px-1.5 py-1 text-center">{s?.kelas || '-'}</td>
+                    <td className="border border-slate-400 px-2 py-1">{cp.aspek}</td>
+                    <td className="border border-slate-400 px-2 py-1 font-semibold">{cp.statusPerkembangan}</td>
+                    <td className="border border-slate-400 px-2 py-1">
+                      <div>{cp.catatan}</div>
+                      {cp.rekomendasi && (
+                        <div className="text-slate-600 mt-0.5">Rekomendasi: {cp.rekomendasi}</div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Bagian X (Opsional): Daftar Siswa */}
       {includeSiswaTable && data.siswa.length > 0 && (
         <div className="space-y-1.5 pt-2">
           <h4 className="font-bold text-xs uppercase tracking-wide text-slate-800">
-            IX. Daftar Master Peserta Didik ({data.siswa.length})
+            X. Daftar Master Peserta Didik ({data.siswa.length})
           </h4>
           <table className="w-full border-collapse border border-slate-400 text-[10px]">
             <thead>

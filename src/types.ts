@@ -93,6 +93,24 @@ export interface Keterlambatan {
   createdAt: string;
 }
 
+export interface CatatanPerkembangan {
+  id: string;
+  siswaId: string;
+  tanggal: string;
+  semester: string;
+  aspek: string;
+  statusPerkembangan:
+    | 'Baik / Kondusif'
+    | 'Berkembang Positif'
+    | 'Perlu Pendampingan'
+    | 'Prioritas Khusus';
+  kondisiAwal?: string;
+  catatan: string;
+  rekomendasi?: string;
+  guru: string;
+  createdAt: string;
+}
+
 export interface Settings {
   guru_nama: string;
   guru1_nama?: string;

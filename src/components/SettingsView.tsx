@@ -27,6 +27,7 @@ import {
   HomeVisit,
   Pelanggaran,
   Keterlambatan,
+  CatatanPerkembangan,
   DAFTAR_KELAS_MUDASPA
 } from '../types.ts';
 import {
@@ -65,6 +66,7 @@ interface SettingsViewProps {
   homeVisit: HomeVisit[];
   pelanggaran: Pelanggaran[];
   keterlambatan: Keterlambatan[];
+  catatanPerkembangan: CatatanPerkembangan[];
   allDataCount: number;
 }
 
@@ -77,7 +79,8 @@ export default function SettingsView({
   koordinasiOrtu,
   homeVisit,
   pelanggaran,
-  keterlambatan
+  keterlambatan,
+  catatanPerkembangan
 }: SettingsViewProps) {
   const [guruNama, setGuruNama] = useState(
     settings.guru_nama || settings.guru1_nama || 'Jundi Jundulloh, S.Pd'
@@ -114,7 +117,8 @@ export default function SettingsView({
     koordinasiOrtu.length +
     homeVisit.length +
     pelanggaran.length +
-    keterlambatan.length;
+    keterlambatan.length +
+    catatanPerkembangan.length;
 
   const availableClasses = useMemo(
     () =>
@@ -135,7 +139,8 @@ export default function SettingsView({
       bimbinganKelompok,
       konsultasi,
       koordinasiOrtu,
-      homeVisit
+      homeVisit,
+      catatanPerkembangan
     }),
     [
       siswa,
@@ -145,7 +150,8 @@ export default function SettingsView({
       bimbinganKelompok,
       konsultasi,
       koordinasiOrtu,
-      homeVisit
+      homeVisit,
+      catatanPerkembangan
     ]
   );
 
@@ -205,6 +211,9 @@ export default function SettingsView({
       ),
       homeVisit: homeVisit.filter(
         hv => matchDate(hv.tanggal) && matchStudentKelas(hv.siswaId)
+      ),
+      catatanPerkembangan: catatanPerkembangan.filter(
+        cp => matchDate(cp.tanggal) && matchStudentKelas(cp.siswaId)
       )
     };
   }, [
@@ -216,6 +225,7 @@ export default function SettingsView({
     konsultasi,
     koordinasiOrtu,
     homeVisit,
+    catatanPerkembangan,
     filterKelas,
     filterDari,
     filterSampai
@@ -291,6 +301,12 @@ export default function SettingsView({
       label: 'Home Visit',
       count: filteredData.homeVisit.length,
       badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+    },
+    {
+      key: 'catatanperkembangan',
+      label: 'Catatan Perkembangan',
+      count: filteredData.catatanPerkembangan.length,
+      badgeClass: 'bg-blue-50 text-blue-700 border-blue-200'
     }
   ];
 
@@ -387,7 +403,8 @@ export default function SettingsView({
         'koordinasiortu',
         'homevisit',
         'pelanggaran',
-        'keterlambatan'
+        'keterlambatan',
+        'catatanperkembangan'
       ];
       let totalDeleted = 0;
       for (const colName of collections) {
@@ -588,8 +605,8 @@ export default function SettingsView({
           </div>
         </div>
 
-        {/* Kartu Ringkasan 8 Menu */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+        {/* Kartu Ringkasan 9 Menu */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-3">
           {menuSummaryCards.map(card => (
             <div
               key={card.key}
@@ -626,14 +643,15 @@ export default function SettingsView({
                 <thead className="bg-slate-100 text-slate-600 font-bold border-y border-slate-200">
                   <tr>
                     <th className="px-3 py-2.5">Kelas</th>
-                    <th className="px-2.5 py-2.5 text-center">Siswa</th>
-                    <th className="px-2.5 py-2.5 text-center">Pelanggaran</th>
-                    <th className="px-2.5 py-2.5 text-center">Terlambat</th>
-                    <th className="px-2.5 py-2.5 text-center">Konseling</th>
-                    <th className="px-2.5 py-2.5 text-center">Bimb. Kel</th>
-                    <th className="px-2.5 py-2.5 text-center">Konsultasi</th>
-                    <th className="px-2.5 py-2.5 text-center">Koord. Ortu</th>
-                    <th className="px-2.5 py-2.5 text-center">Home Visit</th>
+                    <th className="px-2 py-2.5 text-center">Siswa</th>
+                    <th className="px-2 py-2.5 text-center">Pelanggaran</th>
+                    <th className="px-2 py-2.5 text-center">Terlambat</th>
+                    <th className="px-2 py-2.5 text-center">Konseling</th>
+                    <th className="px-2 py-2.5 text-center">Bimb. Kel</th>
+                    <th className="px-2 py-2.5 text-center">Konsultasi</th>
+                    <th className="px-2 py-2.5 text-center">Koord. Ortu</th>
+                    <th className="px-2 py-2.5 text-center">Home Visit</th>
+                    <th className="px-2 py-2.5 text-center">Perkembangan</th>
                     <th className="px-3 py-2.5 text-center">Total Layanan</th>
                   </tr>
                 </thead>
@@ -643,29 +661,32 @@ export default function SettingsView({
                       <td className="px-3 py-2 font-bold text-slate-800">
                         {r.kelas}
                       </td>
-                      <td className="px-2.5 py-2 text-center tabular-nums">
+                      <td className="px-2 py-2 text-center tabular-nums">
                         {r.siswa}
                       </td>
-                      <td className="px-2.5 py-2 text-center tabular-nums">
+                      <td className="px-2 py-2 text-center tabular-nums">
                         {r.pelanggaran}
                       </td>
-                      <td className="px-2.5 py-2 text-center tabular-nums">
+                      <td className="px-2 py-2 text-center tabular-nums">
                         {r.keterlambatan}
                       </td>
-                      <td className="px-2.5 py-2 text-center tabular-nums">
+                      <td className="px-2 py-2 text-center tabular-nums">
                         {r.konseling}
                       </td>
-                      <td className="px-2.5 py-2 text-center tabular-nums">
+                      <td className="px-2 py-2 text-center tabular-nums">
                         {r.bimbinganKelompok}
                       </td>
-                      <td className="px-2.5 py-2 text-center tabular-nums">
+                      <td className="px-2 py-2 text-center tabular-nums">
                         {r.konsultasi}
                       </td>
-                      <td className="px-2.5 py-2 text-center tabular-nums">
+                      <td className="px-2 py-2 text-center tabular-nums">
                         {r.koordinasiOrtu}
                       </td>
-                      <td className="px-2.5 py-2 text-center tabular-nums">
+                      <td className="px-2 py-2 text-center tabular-nums">
                         {r.homeVisit}
+                      </td>
+                      <td className="px-2 py-2 text-center tabular-nums">
+                        {r.catatanPerkembangan}
                       </td>
                       <td className="px-3 py-2 text-center font-black text-indigo-700 tabular-nums">
                         {r.totalLayanan}
@@ -675,7 +696,7 @@ export default function SettingsView({
                   {classRecap.length === 0 && (
                     <tr>
                       <td
-                        colSpan={10}
+                        colSpan={11}
                         className="px-4 py-6 text-center text-slate-400"
                       >
                         Tidak ada data pada filter yang dipilih.

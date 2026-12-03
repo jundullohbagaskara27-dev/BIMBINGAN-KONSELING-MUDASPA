@@ -1,25 +1,59 @@
-import React, { useState } from 'react';
-import { 
-  Settings as SettingsIcon, 
-  Trash2, 
-  Download, 
-  User, 
-  Server, 
-  X, 
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  Trash2,
+  Download,
+  Upload,
+  User,
+  Server,
+  X,
   AlertTriangle,
   ShieldCheck,
-  CheckCircle2
+  CheckCircle2,
+  FileSpreadsheet,
+  Printer,
+  FileJson,
+  FileText,
+  Layers,
+  Filter,
+  RotateCcw
 } from 'lucide-react';
-import { Settings, Siswa, Konseling, BimbinganKelompok, Konsultasi, KoordinasiOrtu, HomeVisit, Pelanggaran, Keterlambatan } from '../types.ts';
-import { 
-  doc, 
-  setDoc, 
-  collection, 
-  getDocs, 
-  deleteDoc 
+import {
+  Settings,
+  Siswa,
+  Konseling,
+  BimbinganKelompok,
+  Konsultasi,
+  KoordinasiOrtu,
+  HomeVisit,
+  Pelanggaran,
+  Keterlambatan,
+  DAFTAR_KELAS_MUDASPA
+} from '../types.ts';
+import {
+  doc,
+  setDoc,
+  collection,
+  getDocs,
+  deleteDoc
 } from 'firebase/firestore';
 import { db, OperationType, handleFirestoreError } from '../lib/firebase.ts';
 import { motion, AnimatePresence } from 'motion/react';
+import {
+  ALL_MENU_KEYS,
+  AllMenuData,
+  ImportCommitSummary,
+  ImportPreviewResult,
+  MENU_LABELS,
+  MenuKey,
+  buildClassRecap,
+  commitImportToFirestore,
+  downloadImportTemplateExcel,
+  exportAllToCsv,
+  exportAllToExcel,
+  exportAllToJson,
+  parseImportFile
+} from '../lib/reportExchange.ts';
+import AllMenusRecapPrintModal from './AllMenusRecapPrintModal.tsx';
 
 interface SettingsViewProps {
   settings: Settings;
@@ -34,33 +68,247 @@ interface SettingsViewProps {
   allDataCount: number;
 }
 
-export default function SettingsView({ 
-  settings, 
-  siswa, 
-  konseling, 
+export default function SettingsView({
+  settings,
+  siswa,
+  konseling,
   bimbinganKelompok,
   konsultasi,
   koordinasiOrtu,
-  homeVisit, 
-  pelanggaran, 
-  keterlambatan, 
+  homeVisit,
+  pelanggaran,
+  keterlambatan
 }: SettingsViewProps) {
-  // Hanya 1 guru: Jundi Jundulloh, S.Pd
-  const [guruNama, setGuruNama] = useState(settings.guru_nama || settings.guru1_nama || 'Jundi Jundulloh, S.Pd');
+  const [guruNama, setGuruNama] = useState(
+    settings.guru_nama || settings.guru1_nama || 'Jundi Jundulloh, S.Pd'
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [confirmText, setConfirmText] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const totalCatatan = konseling.length + bimbinganKelompok.length + konsultasi.length + koordinasiOrtu.length + homeVisit.length + pelanggaran.length + keterlambatan.length;
+  // Recap filter state
+  const [filterKelas, setFilterKelas] = useState('Semua');
+  const [filterDari, setFilterDari] = useState('');
+  const [filterSampai, setFilterSampai] = useState('');
+  const [includeSiswaPrint, setIncludeSiswaPrint] = useState(false);
+  const [showPrintRecap, setShowPrintRecap] = useState(false);
+  const [showClassTable, setShowClassTable] = useState(true);
+
+  // Import state
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [importTargetMode, setImportTargetMode] = useState<'auto' | MenuKey>('auto');
+  const [isParsingImport, setIsParsingImport] = useState(false);
+  const [isCommittingImport, setIsCommittingImport] = useState(false);
+  const [importPreview, setImportPreview] = useState<ImportPreviewResult | null>(null);
+  const [importSuccess, setImportSuccess] = useState<ImportCommitSummary | null>(null);
+  const [statusNotice, setStatusNotice] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
+  const totalCatatan =
+    konseling.length +
+    bimbinganKelompok.length +
+    konsultasi.length +
+    koordinasiOrtu.length +
+    homeVisit.length +
+    pelanggaran.length +
+    keterlambatan.length;
+
+  const availableClasses = useMemo(
+    () =>
+      Array.from(
+        new Set([...DAFTAR_KELAS_MUDASPA, ...siswa.map(s => s.kelas)])
+      )
+        .filter(Boolean)
+        .sort(),
+    [siswa]
+  );
+
+  const allDataRaw: AllMenuData = useMemo(
+    () => ({
+      siswa,
+      pelanggaran,
+      keterlambatan,
+      konseling,
+      bimbinganKelompok,
+      konsultasi,
+      koordinasiOrtu,
+      homeVisit
+    }),
+    [
+      siswa,
+      pelanggaran,
+      keterlambatan,
+      konseling,
+      bimbinganKelompok,
+      konsultasi,
+      koordinasiOrtu,
+      homeVisit
+    ]
+  );
+
+  const filteredData: AllMenuData = useMemo(() => {
+    const siswaById = new Map(siswa.map(s => [s.id, s]));
+
+    const matchDate = (tgl: string) => {
+      if (!tgl) return !filterDari && !filterSampai;
+      if (filterDari && tgl < filterDari) return false;
+      if (filterSampai && tgl > filterSampai) return false;
+      return true;
+    };
+
+    const matchStudentKelas = (siswaId: string) => {
+      if (filterKelas === 'Semua') return true;
+      return siswaById.get(siswaId)?.kelas === filterKelas;
+    };
+
+    const matchAnyStudentKelas = (ids: string[]) => {
+      if (filterKelas === 'Semua') return true;
+      return ids.some(id => siswaById.get(id)?.kelas === filterKelas);
+    };
+
+    return {
+      siswa:
+        filterKelas === 'Semua'
+          ? siswa
+          : siswa.filter(s => s.kelas === filterKelas),
+      pelanggaran: pelanggaran.filter(
+        p => matchDate(p.tanggal) && matchStudentKelas(p.siswaId)
+      ),
+      keterlambatan: keterlambatan.filter(
+        k => matchDate(k.tanggal) && matchStudentKelas(k.siswaId)
+      ),
+      konseling: konseling.filter(k => {
+        const ids =
+          k.siswaIds && k.siswaIds.length > 0
+            ? k.siswaIds
+            : k.siswaId
+              ? [k.siswaId]
+              : [];
+        return matchDate(k.tanggal) && matchAnyStudentKelas(ids);
+      }),
+      bimbinganKelompok: bimbinganKelompok.filter(bk => {
+        if (!matchDate(bk.tanggal)) return false;
+        if (filterKelas === 'Semua') return true;
+        return (
+          bk.kelas === filterKelas ||
+          matchAnyStudentKelas(bk.siswaIds || [])
+        );
+      }),
+      konsultasi: konsultasi.filter(
+        ks => matchDate(ks.tanggal) && matchStudentKelas(ks.siswaId)
+      ),
+      koordinasiOrtu: koordinasiOrtu.filter(
+        ko => matchDate(ko.tanggal) && matchStudentKelas(ko.siswaId)
+      ),
+      homeVisit: homeVisit.filter(
+        hv => matchDate(hv.tanggal) && matchStudentKelas(hv.siswaId)
+      )
+    };
+  }, [
+    siswa,
+    pelanggaran,
+    keterlambatan,
+    konseling,
+    bimbinganKelompok,
+    konsultasi,
+    koordinasiOrtu,
+    homeVisit,
+    filterKelas,
+    filterDari,
+    filterSampai
+  ]);
+
+  const classRecap = useMemo(() => buildClassRecap(filteredData), [filteredData]);
+
+  const periodeLabel = useMemo(() => {
+    const parts: string[] = [];
+    parts.push(filterKelas === 'Semua' ? 'Semua Kelas' : `Kelas ${filterKelas}`);
+    if (filterDari && filterSampai) {
+      parts.push(`${filterDari} s.d. ${filterSampai}`);
+    } else if (filterDari) {
+      parts.push(`Mulai ${filterDari}`);
+    } else if (filterSampai) {
+      parts.push(`Sampai ${filterSampai}`);
+    } else {
+      parts.push('Semua Periode');
+    }
+    return parts.join(' • ');
+  }, [filterKelas, filterDari, filterSampai]);
+
+  const menuSummaryCards: Array<{
+    key: MenuKey;
+    label: string;
+    count: number;
+    badgeClass: string;
+  }> = [
+    {
+      key: 'siswa',
+      label: 'Data Siswa',
+      count: filteredData.siswa.length,
+      badgeClass: 'bg-slate-100 text-slate-700 border-slate-200'
+    },
+    {
+      key: 'pelanggaran',
+      label: 'Pelanggaran',
+      count: filteredData.pelanggaran.length,
+      badgeClass: 'bg-rose-50 text-rose-700 border-rose-200'
+    },
+    {
+      key: 'keterlambatan',
+      label: 'Keterlambatan',
+      count: filteredData.keterlambatan.length,
+      badgeClass: 'bg-amber-50 text-amber-700 border-amber-200'
+    },
+    {
+      key: 'konseling',
+      label: 'Konseling',
+      count: filteredData.konseling.length,
+      badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200'
+    },
+    {
+      key: 'bimbingankelompok',
+      label: 'Bimbingan Kelompok',
+      count: filteredData.bimbinganKelompok.length,
+      badgeClass: 'bg-violet-50 text-violet-700 border-violet-200'
+    },
+    {
+      key: 'konsultasi',
+      label: 'Konsultasi',
+      count: filteredData.konsultasi.length,
+      badgeClass: 'bg-cyan-50 text-cyan-700 border-cyan-200'
+    },
+    {
+      key: 'koordinasiortu',
+      label: 'Koordinasi Ortu',
+      count: filteredData.koordinasiOrtu.length,
+      badgeClass: 'bg-teal-50 text-teal-700 border-teal-200'
+    },
+    {
+      key: 'homevisit',
+      label: 'Home Visit',
+      count: filteredData.homeVisit.length,
+      badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+    }
+  ];
 
   const handleSaveSettings = async () => {
     setIsSaving(true);
+    setStatusNotice(null);
     try {
-      await setDoc(doc(db, 'settings', 'config'), {
-        guru_nama: guruNama.trim()
-      }, { merge: true });
-      alert('Pengaturan identitas guru berhasil disimpan!');
+      await setDoc(
+        doc(db, 'settings', 'config'),
+        {
+          guru_nama: guruNama.trim()
+        },
+        { merge: true }
+      );
+      setStatusNotice({
+        type: 'success',
+        message: 'Pengaturan identitas Guru BK berhasil disimpan.'
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'settings/config');
     } finally {
@@ -68,91 +316,79 @@ export default function SettingsView({
     }
   };
 
-  const exportAllData = () => {
-    const escape = (str: any) => `"${String(str || '').replace(/"/g, '""')}"`;
-    
-    let csvContent = `BK SMA MUDASPA - EXPORT DATA\nTanggal: ${new Date().toLocaleString()}\nGuru BK: ${guruNama}\n\n`;
+  const handleSelectImportFile = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
 
-    // SISWA (NISN dihapus sesuai instruksi)
-    csvContent += "=== DATA SISWA ===\nNama,Kelas,Jenis Kelamin,Terdaftar\n";
-    siswa.forEach(s => {
-      csvContent += `${escape(s.nama)},${escape(s.kelas)},${escape(s.jk)},${escape(s.createdAt || '')}\n`;
-    });
-    csvContent += "\n";
+    setIsParsingImport(true);
+    setImportPreview(null);
+    setImportSuccess(null);
+    setStatusNotice(null);
 
-    // KONSELING
-    csvContent += "=== DATA KONSELING ===\nJenis,Siswa,Tanggal,Layanan,Guru,Keterangan,Tindak Lanjut\n";
-    konseling.forEach(k => {
-      const ids = k.siswaIds && k.siswaIds.length > 0 ? k.siswaIds : (k.siswaId ? [k.siswaId] : []);
-      const names = ids.map(id => siswa.find(item => item.id === id)?.nama || id).join('; ');
-      const jenis = k.jenis || (ids.length > 1 ? 'Kelompok' : 'Individu');
-      csvContent += `${escape(jenis)},${escape(names)},${escape(k.tanggal)},${escape(k.layanan)},${escape(k.guru)},${escape(k.keterangan)},${escape(k.tindaklanjut)}\n`;
-    });
-    csvContent += "\n";
-
-    // BIMBINGAN KELOMPOK
-    csvContent += "=== DATA BIMBINGAN KELOMPOK ===\nTopik,Tanggal,Bidang,Teknik,Sasaran Kelas,Peserta,Guru,Pelaksanaan,Tindak Lanjut\n";
-    bimbinganKelompok.forEach(bk => {
-      const names = (bk.siswaIds || []).map(id => siswa.find(item => item.id === id)?.nama || id).join('; ');
-      csvContent += `${escape(bk.topik)},${escape(bk.tanggal)},${escape(bk.bidang)},${escape(bk.teknik)},${escape(bk.kelas || 'Lintas Kelas')},${escape(names)},${escape(bk.guru)},${escape(bk.keterangan)},${escape(bk.tindaklanjut)}\n`;
-    });
-    csvContent += "\n";
-
-    // KONSULTASI
-    csvContent += "=== DATA KONSULTASI ===\nSiswa,Tanggal,Nama Konsulti,Peran,Kontak,Bidang,Topik,Guru,Hasil,Tindak Lanjut\n";
-    konsultasi.forEach(ks => {
-      const s = siswa.find(item => item.id === ks.siswaId)?.nama || ks.siswaId;
-      csvContent += `${escape(s)},${escape(ks.tanggal)},${escape(ks.konsultiNama)},${escape(ks.peranKonsulti)},${escape(ks.kontakKonsulti || '')},${escape(ks.layanan)},${escape(ks.topik)},${escape(ks.guru)},${escape(ks.keterangan)},${escape(ks.tindaklanjut)}\n`;
-    });
-    csvContent += "\n";
-
-    // KOORDINASI ORANG TUA
-    csvContent += "=== DATA KOORDINASI ORANG TUA ===\nSiswa,Tanggal,Nama Ortu/Wali,Hubungan,Kontak,Media,Perihal,Status,Guru,Ringkasan,Tindak Lanjut\n";
-    koordinasiOrtu.forEach(ko => {
-      const s = siswa.find(item => item.id === ko.siswaId)?.nama || ko.siswaId;
-      csvContent += `${escape(s)},${escape(ko.tanggal)},${escape(ko.namaOrtu)},${escape(ko.hubungan)},${escape(ko.kontakOrtu || '')},${escape(ko.mediaKoordinasi)},${escape(ko.perihal)},${escape(ko.status)},${escape(ko.guru)},${escape(ko.keterangan)},${escape(ko.tindaklanjut)}\n`;
-    });
-    csvContent += "\n";
-
-    // HOME VISIT
-    csvContent += "=== DATA HOME VISIT ===\nSiswa,Tanggal,Layanan,Guru,Keterangan,Tindak Lanjut\n";
-    homeVisit.forEach(h => {
-      const s = siswa.find(item => item.id === h.siswaId)?.nama || h.siswaId;
-      csvContent += `${escape(s)},${escape(h.tanggal)},${escape(h.layanan)},${escape(h.guru)},${escape(h.keterangan)},${escape(h.tindaklanjut)}\n`;
-    });
-    csvContent += "\n";
-
-    // PELANGGARAN
-    csvContent += "=== DATA PELANGGARAN ===\nSiswa,Tanggal,Jenis,Keterangan\n";
-    pelanggaran.forEach(p => {
-      const s = siswa.find(item => item.id === p.siswaId)?.nama || p.siswaId;
-      csvContent += `${escape(s)},${escape(p.tanggal)},${escape(p.jenis)},${escape(p.keterangan)}\n`;
-    });
-    csvContent += "\n";
-
-    // KETERLAMBATAN
-    csvContent += "=== DATA KETERLAMBATAN ===\nSiswa,Tanggal\n";
-    keterlambatan.forEach(k => {
-      const s = siswa.find(item => item.id === k.siswaId)?.nama || k.siswaId;
-      csvContent += `${escape(s)},${escape(k.tanggal)}\n`;
-    });
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute("download", `BK_MUDASPA_FullData_${new Date().toISOString().split('T')[0]}.csv`);
-    link.click();
+    try {
+      const parsed = await parseImportFile(
+        file,
+        importTargetMode,
+        allDataRaw,
+        guruNama
+      );
+      setImportPreview(parsed);
+    } catch (error) {
+      setStatusNotice({
+        type: 'error',
+        message:
+          'Gagal membaca file impor: ' +
+          (error instanceof Error ? error.message : String(error))
+      });
+    } finally {
+      setIsParsingImport(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
   };
 
-  // Menu Hapus Semua: JANGAN HAPUS DATA SISWA!
+  const handleConfirmImport = async () => {
+    if (!importPreview) return;
+    setIsCommittingImport(true);
+    setStatusNotice(null);
+    try {
+      const summary = await commitImportToFirestore(importPreview, siswa);
+      setImportSuccess(summary);
+      setImportPreview(null);
+      setStatusNotice({
+        type: 'success',
+        message: `Impor berhasil! Total ${summary.totalInserted} data baru berhasil ditambahkan ke database.`
+      });
+    } catch (error) {
+      setStatusNotice({
+        type: 'error',
+        message:
+          'Gagal mengimpor data ke Firestore: ' +
+          (error instanceof Error ? error.message : String(error))
+      });
+    } finally {
+      setIsCommittingImport(false);
+    }
+  };
+
   const clearActivityRecords = async () => {
     if (confirmText !== 'HAPUS') return;
-    
+
     setIsDeleting(true);
+    setStatusNotice(null);
     try {
-      // PERHATIKAN: 'siswa' sengaja DIKECUALIKAN agar data master siswa tetap utuh & aman!
-      const collections = ['konseling', 'bimbingankelompok', 'konsultasi', 'koordinasiortu', 'homevisit', 'pelanggaran', 'keterlambatan'];
+      const collections = [
+        'konseling',
+        'bimbingankelompok',
+        'konsultasi',
+        'koordinasiortu',
+        'homevisit',
+        'pelanggaran',
+        'keterlambatan'
+      ];
       let totalDeleted = 0;
       for (const colName of collections) {
         const querySnapshot = await getDocs(collection(db, colName));
@@ -161,62 +397,516 @@ export default function SettingsView({
           totalDeleted++;
         }
       }
-      alert(`Berhasil mereset seluruh catatan aktivitas (${totalDeleted} data). Data master siswa (${siswa.length} siswa) tetap aman.`);
+      setStatusNotice({
+        type: 'success',
+        message: `Berhasil mereset seluruh catatan aktivitas (${totalDeleted} data). Data master siswa (${siswa.length} siswa) tetap aman.`
+      });
       setIsDeleteDialogOpen(false);
       setConfirmText('');
     } catch (error) {
-      console.error("Error clearing activity records:", error);
-      alert("Gagal mereset catatan: " + (error instanceof Error ? error.message : String(error)));
+      console.error('Error clearing activity records:', error);
+      setStatusNotice({
+        type: 'error',
+        message:
+          'Gagal mereset catatan: ' +
+          (error instanceof Error ? error.message : String(error))
+      });
     } finally {
       setIsDeleting(false);
     }
   };
 
+  const totalPendingImportCount = importPreview
+    ? ALL_MENU_KEYS.reduce((acc, k) => acc + importPreview.items[k].length, 0)
+    : 0;
+
   return (
-    <div className="space-y-8 max-w-5xl mx-auto">
+    <div className="space-y-8 max-w-6xl mx-auto">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Pengaturan Sistem</h1>
-          <p className="text-slate-500 text-sm mt-1">Konfigurasi identitas Guru BK dan pemeliharaan data.</p>
+          <h1 className="text-3xl font-bold text-slate-900 tracking-tight">
+            Pengaturan Sistem
+          </h1>
+          <p className="text-slate-500 text-sm mt-1">
+            Pusat rekapitulasi semua laporan menu, ekspor/impor data, identitas Guru BK, dan pemeliharaan database.
+          </p>
         </div>
-        <button 
-          onClick={exportAllData}
-          className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3 rounded-xl font-bold transition-all flex items-center gap-2 shadow-lg shadow-emerald-100"
-        >
-          <Download className="w-5 h-5" /> Ekspor Semua Data (.csv)
-        </button>
       </div>
 
+      {/* Inline Status Notice */}
+      {statusNotice && (
+        <div
+          className={`p-4 rounded-2xl border flex items-center justify-between gap-3 text-sm font-medium ${
+            statusNotice.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            {statusNotice.type === 'success' ? (
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
+            )}
+            <span>{statusNotice.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStatusNotice(null)}
+            className="p-1 rounded-lg hover:bg-black/5"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* PUSAT REKAP & IMPOR SEMUA LAPORAN DARI SETIAP MENU                */}
+      {/* ================================================================= */}
+      <div className="bg-white p-6 md:p-8 rounded-2xl shadow-xs border border-slate-200 space-y-6">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-5">
+          <div className="flex items-center gap-3">
+            <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl">
+              <Layers className="w-6 h-6" />
+            </div>
+            <div>
+              <h2 className="font-bold text-xl text-slate-900">
+                Rekap &amp; Impor Semua Laporan (Setiap Menu)
+              </h2>
+              <p className="text-xs text-slate-500">
+                Gabungkan, cetak, ekspor ke Excel multi-sheet, atau impor laporan dari seluruh 8 menu BK sekaligus.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowPrintRecap(true)}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-2 shadow-sm"
+            >
+              <Printer className="w-4 h-4" /> Cetak / PDF Rekap Semua Menu
+            </button>
+            <button
+              type="button"
+              onClick={() => exportAllToExcel(filteredData, guruNama, periodeLabel)}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-2 shadow-sm"
+            >
+              <FileSpreadsheet className="w-4 h-4" /> Ekspor Rekap Excel (.xlsx)
+            </button>
+            <button
+              type="button"
+              onClick={() => exportAllToCsv(filteredData, guruNama)}
+              className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-1.5"
+            >
+              <Download className="w-4 h-4" /> .CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => exportAllToJson(filteredData, guruNama)}
+              className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-1.5"
+            >
+              <FileJson className="w-4 h-4" /> Backup .JSON
+            </button>
+          </div>
+        </div>
+
+        {/* Filter Periode & Kelas untuk Rekap */}
+        <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/80 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-700 uppercase tracking-wider">
+              <Filter className="w-4 h-4 text-indigo-600" />
+              Filter Rekapitulasi Laporan
+            </div>
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeSiswaPrint}
+                onChange={e => setIncludeSiswaPrint(e.target.checked)}
+                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              Sertakan daftar lengkap Data Siswa saat Cetak / PDF
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                Kelas
+              </label>
+              <select
+                value={filterKelas}
+                onChange={e => setFilterKelas(e.target.value)}
+                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="Semua">Semua Kelas</option>
+                {availableClasses.map(k => (
+                  <option key={k} value={k}>
+                    Kelas {k}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                Dari Tanggal
+              </label>
+              <input
+                type="date"
+                value={filterDari}
+                onChange={e => setFilterDari(e.target.value)}
+                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                Sampai Tanggal
+              </label>
+              <input
+                type="date"
+                value={filterSampai}
+                onChange={e => setFilterSampai(e.target.value)}
+                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+
+            <div className="flex items-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterKelas('Semua');
+                  setFilterDari('');
+                  setFilterSampai('');
+                }}
+                className="w-full px-3 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+              >
+                <RotateCcw className="w-3.5 h-3.5" /> Reset Filter
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Kartu Ringkasan 8 Menu */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+          {menuSummaryCards.map(card => (
+            <div
+              key={card.key}
+              className={`p-3.5 rounded-xl border ${card.badgeClass} flex flex-col justify-between`}
+            >
+              <span className="text-[11px] font-bold leading-tight">
+                {card.label}
+              </span>
+              <span className="text-2xl font-black tabular-nums mt-2">
+                {card.count}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        {/* Tabel Rekapitulasi Per Kelas */}
+        <div className="border border-slate-200 rounded-xl overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setShowClassTable(prev => !prev)}
+            className="w-full px-4 py-3 bg-slate-50 hover:bg-slate-100 flex items-center justify-between text-xs font-bold text-slate-700 transition-colors"
+          >
+            <span>
+              Tabel Rekapitulasi Seluruh Menu per Kelas ({periodeLabel})
+            </span>
+            <span className="text-indigo-600">
+              {showClassTable ? 'Sembunyikan' : 'Tampilkan'}
+            </span>
+          </button>
+
+          {showClassTable && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-100 text-slate-600 font-bold border-y border-slate-200">
+                  <tr>
+                    <th className="px-3 py-2.5">Kelas</th>
+                    <th className="px-2.5 py-2.5 text-center">Siswa</th>
+                    <th className="px-2.5 py-2.5 text-center">Pelanggaran</th>
+                    <th className="px-2.5 py-2.5 text-center">Terlambat</th>
+                    <th className="px-2.5 py-2.5 text-center">Konseling</th>
+                    <th className="px-2.5 py-2.5 text-center">Bimb. Kel</th>
+                    <th className="px-2.5 py-2.5 text-center">Konsultasi</th>
+                    <th className="px-2.5 py-2.5 text-center">Koord. Ortu</th>
+                    <th className="px-2.5 py-2.5 text-center">Home Visit</th>
+                    <th className="px-3 py-2.5 text-center">Total Layanan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {classRecap.map(r => (
+                    <tr key={r.kelas} className="hover:bg-slate-50">
+                      <td className="px-3 py-2 font-bold text-slate-800">
+                        {r.kelas}
+                      </td>
+                      <td className="px-2.5 py-2 text-center tabular-nums">
+                        {r.siswa}
+                      </td>
+                      <td className="px-2.5 py-2 text-center tabular-nums">
+                        {r.pelanggaran}
+                      </td>
+                      <td className="px-2.5 py-2 text-center tabular-nums">
+                        {r.keterlambatan}
+                      </td>
+                      <td className="px-2.5 py-2 text-center tabular-nums">
+                        {r.konseling}
+                      </td>
+                      <td className="px-2.5 py-2 text-center tabular-nums">
+                        {r.bimbinganKelompok}
+                      </td>
+                      <td className="px-2.5 py-2 text-center tabular-nums">
+                        {r.konsultasi}
+                      </td>
+                      <td className="px-2.5 py-2 text-center tabular-nums">
+                        {r.koordinasiOrtu}
+                      </td>
+                      <td className="px-2.5 py-2 text-center tabular-nums">
+                        {r.homeVisit}
+                      </td>
+                      <td className="px-3 py-2 text-center font-black text-indigo-700 tabular-nums">
+                        {r.totalLayanan}
+                      </td>
+                    </tr>
+                  ))}
+                  {classRecap.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={10}
+                        className="px-4 py-6 text-center text-slate-400"
+                      >
+                        Tidak ada data pada filter yang dipilih.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* Bagian Impor Laporan ke Semua Menu */}
+        <div className="bg-indigo-50/60 border border-indigo-200/80 rounded-2xl p-5 space-y-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 bg-white text-indigo-600 rounded-xl border border-indigo-100 shrink-0">
+                <Upload className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-bold text-base text-slate-900">
+                  Impor Laporan dari File (.xlsx / .csv / .json)
+                </h3>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Impor laporan massal ke seluruh 8 menu sekaligus dari file Excel Multi-Sheet atau Backup JSON, maupun per-menu dari file CSV/Excel. Data duplikat dilewati otomatis.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => downloadImportTemplateExcel(guruNama)}
+              className="bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 px-3.5 py-2 rounded-xl font-bold text-xs flex items-center gap-2 shrink-0 transition-all"
+            >
+              <FileText className="w-4 h-4" /> Unduh Template Excel (.xlsx)
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+            <div className="md:col-span-2">
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                Target Menu Impor
+              </label>
+              <select
+                value={importTargetMode}
+                onChange={e =>
+                  setImportTargetMode(e.target.value as 'auto' | MenuKey)
+                }
+                className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="auto">
+                  Otomatis Semua Menu (.xlsx Multi-Sheet / .json Backup)
+                </option>
+                {ALL_MENU_KEYS.map(key => (
+                  <option key={key} value={key}>
+                    Khusus Menu: {MENU_LABELS[key]} (.xlsx / .csv)
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".xlsx,.xls,.csv,.json"
+                onChange={handleSelectImportFile}
+                className="hidden"
+                id="bk-import-file-input"
+              />
+              <label
+                htmlFor="bk-import-file-input"
+                className={`w-full cursor-pointer px-4 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all ${
+                  isParsingImport
+                    ? 'bg-indigo-300 text-white'
+                    : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm'
+                }`}
+              >
+                <Upload className="w-4 h-4" />
+                {isParsingImport ? 'Membaca File...' : 'Pilih & Baca File Laporan'}
+              </label>
+            </div>
+          </div>
+
+          {/* Pratinjau Hasil Parsing Impor */}
+          {importPreview && (
+            <div className="bg-white border border-indigo-200 rounded-xl p-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div>
+                  <h4 className="font-bold text-sm text-slate-900">
+                    Pratinjau Impor: {importPreview.fileName}
+                  </h4>
+                  <p className="text-xs text-slate-500">
+                    {totalPendingImportCount} data baru siap diimpor
+                    {importPreview.newStudentsFromHint.length > 0 &&
+                      ` (+${importPreview.newStudentsFromHint.length} siswa baru akan didaftarkan otomatis)`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setImportPreview(null)}
+                  className="text-xs font-bold text-slate-400 hover:text-slate-600 px-2 py-1"
+                >
+                  Tutup
+                </button>
+              </div>
+
+              {importPreview.warnings.length > 0 && (
+                <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-lg p-3 text-xs space-y-1">
+                  {importPreview.warnings.map((w, i) => (
+                    <div key={i} className="flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                      <span>{w}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                {ALL_MENU_KEYS.map(k => {
+                  const readyCount = importPreview.items[k].length;
+                  const skipCount = importPreview.duplicatesSkipped[k];
+                  return (
+                    <div
+                      key={k}
+                      className={`p-2.5 rounded-lg border ${
+                        readyCount > 0
+                          ? 'bg-emerald-50/70 border-emerald-200'
+                          : 'bg-slate-50 border-slate-200'
+                      }`}
+                    >
+                      <div className="font-bold text-slate-700">
+                        {MENU_LABELS[k]}
+                      </div>
+                      <div className="text-slate-600 mt-1 tabular-nums">
+                        Masuk: <strong>{readyCount}</strong>
+                        {skipCount > 0 && (
+                          <span className="text-slate-400"> • Lewat: {skipCount}</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setImportPreview(null)}
+                  disabled={isCommittingImport}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmImport}
+                  disabled={isCommittingImport || totalPendingImportCount === 0}
+                  className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  {isCommittingImport
+                    ? 'Menyimpan ke Database...'
+                    : `Konfirmasi & Impor (${totalPendingImportCount} Data)`}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Ringkasan Impor Sukses Terakhir */}
+          {importSuccess && !importPreview && (
+            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 text-xs text-emerald-900">
+              <div className="font-bold mb-1">
+                Ringkasan Impor Terakhir ({importSuccess.totalInserted} data tersimpan):
+              </div>
+              <div className="flex flex-wrap gap-x-4 gap-y-1">
+                {ALL_MENU_KEYS.filter(k => importSuccess.inserted[k] > 0).map(k => (
+                  <span key={k}>
+                    {MENU_LABELS[k]}: <strong>{importSuccess.inserted[k]}</strong>
+                  </span>
+                ))}
+                {importSuccess.autoCreatedSiswa > 0 && (
+                  <span>
+                    Siswa Otomatis Terdaftar:{' '}
+                    <strong>{importSuccess.autoCreatedSiswa}</strong>
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ================================================================= */}
+      {/* IDENTITAS GURU BK & PEMELIHARAAN CATATAN                           */}
+      {/* ================================================================= */}
       <div className="grid md:grid-cols-2 gap-8">
-        {/* Identitas Guru BK (Hanya Satu Guru) */}
+        {/* Identitas Guru BK */}
         <div className="bg-white p-8 rounded-2xl shadow-xs border border-slate-200 space-y-6">
           <div className="flex items-center gap-3 mb-2">
             <div className="p-2.5 bg-indigo-50 text-indigo-600 rounded-xl">
               <User className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="font-bold text-xl text-slate-800">Identitas Guru BK</h2>
-              <p className="text-xs text-slate-400">Guru Bimbingan Konseling utama sekolah</p>
+              <h2 className="font-bold text-xl text-slate-800">
+                Identitas Guru BK
+              </h2>
+              <p className="text-xs text-slate-400">
+                Guru Bimbingan Konseling utama sekolah
+              </p>
             </div>
           </div>
-          
+
           <div className="space-y-4">
             <div className="space-y-1">
               <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">
                 Nama Guru BK / Konselor
               </label>
-              <input 
-                value={guruNama} 
-                onChange={(e) => setGuruNama(e.target.value)}
-                placeholder="Jundi Jundulloh, S.Pd" 
+              <input
+                value={guruNama}
+                onChange={e => setGuruNama(e.target.value)}
+                placeholder="Jundi Jundulloh, S.Pd"
                 className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all font-bold text-slate-800"
               />
               <p className="text-xs text-slate-400 mt-1 ml-1">
                 Nama ini otomatis digunakan pada seluruh formulir konseling, home visit, dan laporan resmi.
               </p>
             </div>
-            
-            <button 
+
+            <button
+              type="button"
               onClick={handleSaveSettings}
               disabled={isSaving}
               className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-300 text-white py-3.5 rounded-xl font-bold shadow-lg shadow-indigo-100 transition-all flex items-center justify-center gap-2"
@@ -234,8 +924,12 @@ export default function SettingsView({
                 <Server className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="font-bold text-xl text-slate-800">Pemeliharaan Catatan</h2>
-                <p className="text-xs text-slate-400">Reset histori aktivitas bimbingan</p>
+                <h2 className="font-bold text-xl text-slate-800">
+                  Pemeliharaan Catatan
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Reset histori aktivitas bimbingan
+                </p>
               </div>
             </div>
 
@@ -243,25 +937,35 @@ export default function SettingsView({
               <div className="bg-emerald-50/70 p-4 rounded-xl border border-emerald-100 flex items-center gap-3">
                 <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
                 <div className="text-xs text-emerald-800 leading-tight">
-                  <span className="font-bold">Proteksi Data Siswa:</span> Data {siswa.length} siswa akan tetap aman dan tidak akan dihapus saat melakukan reset.
+                  <span className="font-bold">Proteksi Data Siswa:</span> Data{' '}
+                  {siswa.length} siswa akan tetap aman dan tidak akan dihapus saat melakukan reset.
                 </div>
               </div>
 
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 flex items-center justify-between">
                 <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Seluruh Catatan Layanan BK</p>
-                  <p className="text-2xl font-black text-slate-800 tabular-nums">{totalCatatan}</p>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    Seluruh Catatan Layanan BK
+                  </p>
+                  <p className="text-2xl font-black text-slate-800 tabular-nums">
+                    {totalCatatan}
+                  </p>
                 </div>
                 <div className="text-right">
-                  <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Data Siswa Terdaftar</p>
-                  <p className="text-2xl font-black text-emerald-700 tabular-nums">{siswa.length}</p>
+                  <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">
+                    Data Siswa Terdaftar
+                  </p>
+                  <p className="text-2xl font-black text-emerald-700 tabular-nums">
+                    {siswa.length}
+                  </p>
                 </div>
               </div>
             </div>
           </div>
 
           <div>
-            <button 
+            <button
+              type="button"
               onClick={() => setIsDeleteDialogOpen(true)}
               disabled={totalCatatan === 0}
               className="w-full bg-rose-50 hover:bg-rose-100 text-rose-600 py-3.5 rounded-xl font-bold border border-rose-100 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -272,18 +976,29 @@ export default function SettingsView({
         </div>
       </div>
 
+      {/* Modal Cetak Rekap Semua Menu */}
+      {showPrintRecap && (
+        <AllMenusRecapPrintModal
+          data={filteredData}
+          guruNama={guruNama}
+          periodeLabel={periodeLabel}
+          includeSiswaTable={includeSiswaPrint}
+          onClose={() => setShowPrintRecap(false)}
+        />
+      )}
+
       {/* Modal Dialog Konfirmasi Reset */}
       <AnimatePresence>
         {isDeleteDialogOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div 
+            <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => !isDeleting && setIsDeleteDialogOpen(false)}
               className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
             />
-            <motion.div 
+            <motion.div
               initial={{ scale: 0.9, opacity: 0, y: 20 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.9, opacity: 0, y: 20 }}
@@ -292,9 +1007,12 @@ export default function SettingsView({
               <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-rose-50">
                 <div className="flex items-center gap-3 text-rose-600">
                   <AlertTriangle className="w-6 h-6" />
-                  <h3 className="font-black text-lg uppercase tracking-tight">Konfirmasi Reset Catatan</h3>
+                  <h3 className="font-black text-lg uppercase tracking-tight">
+                    Konfirmasi Reset Catatan
+                  </h3>
                 </div>
-                <button 
+                <button
+                  type="button"
                   onClick={() => setIsDeleteDialogOpen(false)}
                   disabled={isDeleting}
                   className="p-2 hover:bg-rose-100 rounded-full transition-colors text-rose-400"
@@ -307,21 +1025,27 @@ export default function SettingsView({
                 <div className="space-y-3">
                   <div className="bg-emerald-50 border border-emerald-200 p-3.5 rounded-2xl flex items-center gap-2.5 text-emerald-800 text-xs font-bold">
                     <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
-                    <span>Data {siswa.length} Siswa TIDAK AKAN DIHAPUS. Hanya riwayat catatan yang dibersihkan.</span>
+                    <span>
+                      Data {siswa.length} Siswa TIDAK AKAN DIHAPUS. Hanya riwayat catatan yang dibersihkan.
+                    </span>
                   </div>
 
                   <p className="text-slate-600 text-sm leading-relaxed">
-                    Tindakan ini akan menghapus permanen sebanyak <span className="font-bold text-rose-600">{totalCatatan} catatan</span> (Konseling, Bimbingan Kelompok, Konsultasi, Koordinasi Ortu, Home Visit, Pelanggaran, dan Keterlambatan).
+                    Tindakan ini akan menghapus permanen sebanyak{' '}
+                    <span className="font-bold text-rose-600">
+                      {totalCatatan} catatan
+                    </span>{' '}
+                    (Konseling, Bimbingan Kelompok, Konsultasi, Koordinasi Ortu, Home Visit, Pelanggaran, dan Keterlambatan).
                   </p>
                 </div>
 
                 <div className="space-y-3">
                   <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block ml-1">
-                    Ketik "HAPUS" untuk konfirmasi
+                    Ketik &quot;HAPUS&quot; untuk konfirmasi
                   </label>
-                  <input 
+                  <input
                     value={confirmText}
-                    onChange={(e) => setConfirmText(e.target.value)}
+                    onChange={e => setConfirmText(e.target.value)}
                     placeholder="Ketik HAPUS di sini..."
                     className="w-full p-4 bg-slate-50 border-2 border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-rose-500 transition-all font-black text-center text-rose-600 tracking-widest"
                     autoFocus
@@ -329,14 +1053,16 @@ export default function SettingsView({
                 </div>
 
                 <div className="flex gap-3 pt-2">
-                  <button 
+                  <button
+                    type="button"
                     onClick={() => setIsDeleteDialogOpen(false)}
                     disabled={isDeleting}
                     className="flex-1 px-4 py-3.5 rounded-xl font-bold text-slate-500 bg-slate-100 hover:bg-slate-200 transition-all"
                   >
                     Batal
                   </button>
-                  <button 
+                  <button
+                    type="button"
                     onClick={clearActivityRecords}
                     disabled={confirmText !== 'HAPUS' || isDeleting}
                     className="flex-1 px-4 py-3.5 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-lg shadow-rose-200 disabled:opacity-50 disabled:shadow-none transition-all flex items-center justify-center gap-2"

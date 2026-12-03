@@ -31,6 +31,7 @@ interface KonsultasiViewProps {
 }
 
 const PERAN_OPTIONS: Konsultasi['peranKonsulti'][] = [
+  'Siswa',
   'Orang Tua / Wali',
   'Wali Kelas',
   'Guru Mata Pelajaran',

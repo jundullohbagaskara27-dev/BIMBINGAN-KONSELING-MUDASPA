@@ -39,7 +39,7 @@ export interface Konsultasi {
   siswaId: string;
   tanggal: string;
   konsultiNama: string;
-  peranKonsulti: 'Orang Tua / Wali' | 'Wali Kelas' | 'Guru Mata Pelajaran' | 'Pimpinan Sekolah' | 'Lainnya';
+  peranKonsulti: 'Siswa' | 'Orang Tua / Wali' | 'Wali Kelas' | 'Guru Mata Pelajaran' | 'Pimpinan Sekolah' | 'Lainnya';
   kontakKonsulti?: string;
   layanan: string;
   topik: string;

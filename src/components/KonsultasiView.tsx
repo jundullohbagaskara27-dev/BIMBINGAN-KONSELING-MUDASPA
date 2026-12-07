@@ -10,7 +10,7 @@ import {
   Phone,
   Printer
 } from 'lucide-react';
-import { Siswa, Konsultasi, Settings } from '../types.ts';
+import { Siswa, Konsultasi, Settings, RolePermissions } from '../types.ts';
 import {
   collection,
   addDoc,
@@ -28,6 +28,7 @@ interface KonsultasiViewProps {
   konsultasi: Konsultasi[];
   siswa: Siswa[];
   settings: Settings;
+  permissions?: RolePermissions;
 }
 
 const PERAN_OPTIONS: Konsultasi['peranKonsulti'][] = [
@@ -44,8 +45,16 @@ const LAYANAN_OPTIONS = ['Pribadi', 'Sosial', 'Akademik', 'Karir'];
 export default function KonsultasiView({
   konsultasi,
   siswa,
-  settings
+  settings,
+  permissions
 }: KonsultasiViewProps) {
+  const canCreate = permissions ? permissions.canCreate : true;
+  const canEdit = permissions ? permissions.canEdit : true;
+  const canDelete = permissions ? permissions.canDelete : true;
+  const canPrint = permissions ? permissions.canPrint : true;
+  const assignedKelas = permissions?.assignedKelas;
+  const isWaliKelas = permissions?.role === 'wali_kelas';
+
   const [showForm, setShowForm] = useState(false);
   const [showRecapPrint, setShowRecapPrint] = useState(false);
   const [printItem, setPrintItem] = useState<Konsultasi | null>(null);
@@ -59,8 +68,10 @@ export default function KonsultasiView({
   const [formKelasFilter, setFormKelasFilter] = useState('Semua');
   const [siswaId, setSiswaId] = useState('');
   const [tanggal, setTanggal] = useState(format(new Date(), 'yyyy-MM-dd'));
-  const [konsultiNama, setKonsultiNama] = useState('');
-  const [peranKonsulti, setPeranKonsulti] = useState<Konsultasi['peranKonsulti']>('Orang Tua / Wali');
+  const [konsultiNama, setKonsultiNama] = useState(isWaliKelas ? permissions.userName : '');
+  const [peranKonsulti, setPeranKonsulti] = useState<Konsultasi['peranKonsulti']>(
+    isWaliKelas ? 'Wali Kelas' : 'Orang Tua / Wali'
+  );
   const [kontakKonsulti, setKontakKonsulti] = useState('');
   const [layanan, setLayanan] = useState('');
   const [topik, setTopik] = useState('');
@@ -78,8 +89,8 @@ export default function KonsultasiView({
     setFormKelasFilter('Semua');
     setSiswaId('');
     setTanggal(format(new Date(), 'yyyy-MM-dd'));
-    setKonsultiNama('');
-    setPeranKonsulti('Orang Tua / Wali');
+    setKonsultiNama(isWaliKelas ? permissions.userName : '');
+    setPeranKonsulti(isWaliKelas ? 'Wali Kelas' : 'Orang Tua / Wali');
     setKontakKonsulti('');
     setLayanan('');
     setTopik('');
@@ -184,29 +195,40 @@ export default function KonsultasiView({
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Layanan Konsultasi</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Layanan Konsultasi</h1>
+            {assignedKelas && (
+              <span className="px-3 py-1 rounded-full bg-teal-50 text-teal-700 border border-teal-200 text-xs font-bold">
+                Kelas {assignedKelas}
+              </span>
+            )}
+          </div>
           <p className="text-slate-500 text-sm mt-1">
             Dokumentasi konsultasi dengan orang tua, wali kelas, guru mata pelajaran, atau pihak terkait mengenai siswa.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setShowRecapPrint(true)}
-            className="bg-white hover:bg-slate-100 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200 shadow-xs whitespace-nowrap"
-          >
-            <Printer className="w-4 h-4 text-teal-600" /> Cetak Laporan
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              resetForm();
-              setShowForm(true);
-            }}
-            className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-teal-100 whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-4 h-4" /> Tambah Konsultasi
-          </button>
+          {canPrint && (
+            <button
+              type="button"
+              onClick={() => setShowRecapPrint(true)}
+              className="bg-white hover:bg-slate-100 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200 shadow-xs whitespace-nowrap"
+            >
+              <Printer className="w-4 h-4 text-teal-600" /> Cetak Laporan
+            </button>
+          )}
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() => {
+                resetForm();
+                setShowForm(true);
+              }}
+              className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-teal-100 whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-4 h-4" /> Tambah Konsultasi
+            </button>
+          )}
         </div>
       </div>
 
@@ -231,17 +253,19 @@ export default function KonsultasiView({
             </div>
 
             <form onSubmit={handleSave} className="p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Filter Kelas Siswa</label>
-                <select
-                  value={formKelasFilter}
-                  onChange={(e) => setFormKelasFilter(e.target.value)}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
-                >
-                  <option value="Semua">Semua Kelas</option>
-                  {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
-                </select>
-              </div>
+              {!assignedKelas && (
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Filter Kelas Siswa</label>
+                  <select
+                    value={formKelasFilter}
+                    onChange={(e) => setFormKelasFilter(e.target.value)}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
+                  >
+                    <option value="Semua">Semua Kelas</option>
+                    {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
+                  </select>
+                </div>
+              )}
 
               <div className="space-y-1">
                 <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Siswa Terkait *</label>
@@ -402,14 +426,16 @@ export default function KonsultasiView({
               <option value="Semua">Semua Peran Konsulti</option>
               {PERAN_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
             </select>
-            <select
-              value={selectedKelas}
-              onChange={(e) => setSelectedKelas(e.target.value)}
-              className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all text-sm font-bold text-slate-600"
-            >
-              <option value="Semua">Semua Kelas</option>
-              {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
-            </select>
+            {!assignedKelas && (
+              <select
+                value={selectedKelas}
+                onChange={(e) => setSelectedKelas(e.target.value)}
+                className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all text-sm font-bold text-slate-600"
+              >
+                <option value="Semua">Semua Kelas</option>
+                {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
+              </select>
+            )}
           </div>
           <div className="text-xs font-bold text-slate-400 uppercase tracking-widest tabular-nums">
             {filteredRecords.length} Konsultasi Tercatat
@@ -485,35 +511,45 @@ export default function KonsultasiView({
                   )}
                 </div>
 
-                <div className="bg-slate-50 px-4 py-2.5 flex items-center justify-between border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => setPrintItem(item)}
-                    className="text-xs font-bold text-slate-600 hover:text-teal-700 flex items-center gap-1.5 py-1 px-2.5 rounded-lg hover:bg-white transition-all"
-                    title="Cetak Catatan Konsultasi"
-                  >
-                    <Printer className="w-3.5 h-3.5" /> Cetak Catatan
-                  </button>
+                {(canPrint || canEdit || canDelete) && (
+                  <div className="bg-slate-50 px-4 py-2.5 flex items-center justify-between border-t border-slate-100">
+                    {canPrint ? (
+                      <button
+                        type="button"
+                        onClick={() => setPrintItem(item)}
+                        className="text-xs font-bold text-slate-600 hover:text-teal-700 flex items-center gap-1.5 py-1 px-2.5 rounded-lg hover:bg-white transition-all"
+                        title="Cetak Catatan Konsultasi"
+                      >
+                        <Printer className="w-3.5 h-3.5" /> Cetak Catatan
+                      </button>
+                    ) : <span />}
 
-                  <div className="flex gap-1">
-                    <button
-                      type="button"
-                      onClick={() => handleEdit(item)}
-                      className="p-2 text-indigo-500 hover:text-indigo-700 hover:bg-white rounded-lg transition-all"
-                      title="Edit"
-                    >
-                      <Edit2 className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteId(item.id)}
-                      className="p-2 text-rose-500 hover:text-rose-700 hover:bg-white rounded-lg transition-all"
-                      title="Hapus"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {(canEdit || canDelete) && (
+                      <div className="flex gap-1">
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => handleEdit(item)}
+                            className="p-2 text-indigo-500 hover:text-indigo-700 hover:bg-white rounded-lg transition-all"
+                            title="Edit"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteId(item.id)}
+                            className="p-2 text-rose-500 hover:text-rose-700 hover:bg-white rounded-lg transition-all"
+                            title="Hapus"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
-                </div>
+                )}
               </div>
             );
           })}
@@ -521,16 +557,18 @@ export default function KonsultasiView({
           {filteredRecords.length === 0 && (
             <div className="col-span-full py-20 text-center space-y-3">
               <p className="text-slate-400 italic text-sm">Belum ada catatan konsultasi yang sesuai</p>
-              <button
-                type="button"
-                onClick={() => {
-                  resetForm();
-                  setShowForm(true);
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-teal-50 text-teal-700 hover:bg-teal-100 rounded-xl text-xs font-bold transition-colors"
-              >
-                <Plus className="w-4 h-4" /> Catat Konsultasi Pertama
-              </button>
+              {canCreate && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetForm();
+                    setShowForm(true);
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-teal-50 text-teal-700 hover:bg-teal-100 rounded-xl text-xs font-bold transition-colors"
+                >
+                  <Plus className="w-4 h-4" /> Catat Konsultasi Pertama
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -608,7 +646,7 @@ export default function KonsultasiView({
         >
           <div className="flex flex-wrap justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs">
             <span><strong>Peran Konsulti:</strong> {selectedPeran}</span>
-            <span><strong>Filter Kelas:</strong> {selectedKelas}</span>
+            <span><strong>Filter Kelas:</strong> {assignedKelas || selectedKelas}</span>
             <span><strong>Total Konsultasi:</strong> {filteredRecords.length} Sesi</span>
           </div>
 

@@ -127,3 +127,39 @@ export const DAFTAR_KELAS_MUDASPA = [
   'XII-2',
   'XII-3'
 ];
+
+export type UserRole = 'guru_bk' | 'wali_kelas' | 'pimpinan' | 'guru_piket';
+
+export interface UserAccount {
+  id: string;
+  username: string;
+  passwordHash: string;
+  nama: string;
+  role: UserRole;
+  kelas?: string;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface AppUser {
+  id: string;
+  username: string;
+  nama: string;
+  role: UserRole;
+  kelas?: string;
+}
+
+export interface RolePermissions {
+  role: UserRole;
+  userName: string;
+  assignedKelas?: string;
+  canCreate: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  canPrint: boolean;
+  canManageMasterSiswa: boolean;
+  canQuickAddSiswa: boolean;
+  isReadOnly: boolean;
+}
+

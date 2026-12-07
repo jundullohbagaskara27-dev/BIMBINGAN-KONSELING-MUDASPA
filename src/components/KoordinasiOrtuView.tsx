@@ -15,7 +15,7 @@ import {
   Printer,
   Handshake
 } from 'lucide-react';
-import { Siswa, KoordinasiOrtu, Settings } from '../types.ts';
+import { Siswa, KoordinasiOrtu, Settings, RolePermissions } from '../types.ts';
 import {
   collection,
   addDoc,
@@ -34,6 +34,7 @@ interface KoordinasiOrtuViewProps {
   koordinasiOrtu: KoordinasiOrtu[];
   siswa: Siswa[];
   settings: Settings;
+  permissions?: RolePermissions;
 }
 
 const HUBUNGAN_OPTIONS: KoordinasiOrtu['hubungan'][] = ['Ayah', 'Ibu', 'Wali'];
@@ -64,8 +65,16 @@ const PERIHAL_PRESETS = [
 export default function KoordinasiOrtuView({
   koordinasiOrtu,
   siswa,
-  settings
+  settings,
+  permissions
 }: KoordinasiOrtuViewProps) {
+  const canCreate = permissions ? permissions.canCreate : true;
+  const canEdit = permissions ? permissions.canEdit : true;
+  const canDelete = permissions ? permissions.canDelete : true;
+  const canPrint = permissions ? permissions.canPrint : true;
+  const isReadOnly = permissions ? permissions.isReadOnly : false;
+  const assignedKelas = permissions?.assignedKelas;
+
   const [showForm, setShowForm] = useState(false);
   const [showRecapPrint, setShowRecapPrint] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -78,6 +87,10 @@ export default function KoordinasiOrtuView({
 
   // Form State
   const activeGuru = settings.guru_nama || settings.guru1_nama || 'Jundi Jundulloh, S.Pd';
+  const defaultPelaksana =
+    permissions?.role === 'wali_kelas'
+      ? `${permissions.userName} (Wali Kelas ${permissions.assignedKelas || ''})`.trim()
+      : activeGuru;
   const [formKelasFilter, setFormKelasFilter] = useState('Semua');
   const [siswaId, setSiswaId] = useState('');
   const [tanggal, setTanggal] = useState(format(new Date(), 'yyyy-MM-dd'));
@@ -88,7 +101,7 @@ export default function KoordinasiOrtuView({
   const [perihal, setPerihal] = useState('Kehadiran & Keterlambatan');
   const [isCustomPerihal, setIsCustomPerihal] = useState(false);
   const [status, setStatus] = useState<KoordinasiOrtu['status']>('Terlaksana');
-  const [guru, setGuru] = useState(activeGuru);
+  const [guru, setGuru] = useState(defaultPelaksana);
   const [keterangan, setKeterangan] = useState('');
   const [tindaklanjut, setTindaklanjut] = useState('');
 
@@ -108,7 +121,7 @@ export default function KoordinasiOrtuView({
     setPerihal('Kehadiran & Keterlambatan');
     setIsCustomPerihal(false);
     setStatus('Terlaksana');
-    setGuru(activeGuru);
+    setGuru(defaultPelaksana);
     setKeterangan('');
     setTindaklanjut('');
     setEditingItem(null);
@@ -251,29 +264,40 @@ export default function KoordinasiOrtuView({
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Koordinasi Orang Tua</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Koordinasi Orang Tua</h1>
+            {assignedKelas && (
+              <span className="px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold">
+                Kelas {assignedKelas}
+              </span>
+            )}
+          </div>
           <p className="text-slate-500 text-sm mt-1">
             Catatan komunikasi, pemanggilan, dan kolaborasi antara Guru BK dengan orang tua/wali siswa.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setShowRecapPrint(true)}
-            className="bg-white hover:bg-slate-100 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200 shadow-xs whitespace-nowrap"
-          >
-            <Printer className="w-4 h-4 text-amber-600" /> Cetak Laporan
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              resetForm();
-              setShowForm(true);
-            }}
-            className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-amber-100 whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-4 h-4" /> Tambah Koordinasi
-          </button>
+          {canPrint && (
+            <button
+              type="button"
+              onClick={() => setShowRecapPrint(true)}
+              className="bg-white hover:bg-slate-100 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200 shadow-xs whitespace-nowrap"
+            >
+              <Printer className="w-4 h-4 text-amber-600" /> Cetak Laporan
+            </button>
+          )}
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() => {
+                resetForm();
+                setShowForm(true);
+              }}
+              className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-amber-100 whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-4 h-4" /> Tambah Koordinasi
+            </button>
+          )}
         </div>
       </div>
 
@@ -298,17 +322,19 @@ export default function KoordinasiOrtuView({
             </div>
 
             <form onSubmit={handleSave} className="p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Filter Kelas Siswa</label>
-                <select
-                  value={formKelasFilter}
-                  onChange={(e) => setFormKelasFilter(e.target.value)}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium"
-                >
-                  <option value="Semua">Semua Kelas</option>
-                  {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
-                </select>
-              </div>
+              {!assignedKelas && (
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Filter Kelas Siswa</label>
+                  <select
+                    value={formKelasFilter}
+                    onChange={(e) => setFormKelasFilter(e.target.value)}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all font-medium"
+                  >
+                    <option value="Semua">Semua Kelas</option>
+                    {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
+                  </select>
+                </div>
+              )}
 
               <div className="space-y-1">
                 <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Pilih Siswa *</label>
@@ -508,14 +534,16 @@ export default function KoordinasiOrtuView({
               {MEDIA_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
             </select>
 
-            <select
-              value={selectedKelas}
-              onChange={(e) => setSelectedKelas(e.target.value)}
-              className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all text-sm font-bold text-slate-600"
-            >
-              <option value="Semua">Semua Kelas</option>
-              {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
-            </select>
+            {!assignedKelas && (
+              <select
+                value={selectedKelas}
+                onChange={(e) => setSelectedKelas(e.target.value)}
+                className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all text-sm font-bold text-slate-600"
+              >
+                <option value="Semua">Semua Kelas</option>
+                {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
+              </select>
+            )}
 
             <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-xl overflow-x-auto">
               {(['Semua', ...STATUS_OPTIONS] as const).map((tab) => (
@@ -616,55 +644,65 @@ export default function KoordinasiOrtuView({
                   )}
                 </div>
 
-                <div className="bg-slate-50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100">
-                  <div className="flex items-center gap-2">
-                    {item.status !== 'Terlaksana' && (
-                      <button
-                        type="button"
-                        onClick={() => handleQuickStatusUpdate(item, 'Terlaksana')}
-                        className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Tandai Terlaksana
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleCopyMessage(item, targetSiswa)}
-                      className="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap"
-                      title="Salin format pesan koordinasi untuk dikirim via WhatsApp"
-                    >
-                      {copiedId === item.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{copiedId === item.id ? 'Tersalin' : 'Salin Pesan WA'}</span>
-                    </button>
-                  </div>
+                {(!isReadOnly || canPrint || canEdit || canDelete) && (
+                  <div className="bg-slate-50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100">
+                    <div className="flex items-center gap-2">
+                      {canEdit && item.status !== 'Terlaksana' && (
+                        <button
+                          type="button"
+                          onClick={() => handleQuickStatusUpdate(item, 'Terlaksana')}
+                          className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Tandai Terlaksana
+                        </button>
+                      )}
+                      {!isReadOnly && (
+                        <button
+                          type="button"
+                          onClick={() => handleCopyMessage(item, targetSiswa)}
+                          className="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap"
+                          title="Salin format pesan koordinasi untuk dikirim via WhatsApp"
+                        >
+                          {copiedId === item.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                          <span>{copiedId === item.id ? 'Tersalin' : 'Salin Pesan WA'}</span>
+                        </button>
+                      )}
+                    </div>
 
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setPrintItem(item)}
-                      className="p-2 text-slate-500 hover:text-slate-800 hover:bg-white rounded-lg transition-all"
-                      title="Cetak Berita Acara Koordinasi"
-                    >
-                      <Printer className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleEdit(item)}
-                      className="p-2 text-indigo-500 hover:text-indigo-700 hover:bg-white rounded-lg transition-all"
-                      title="Edit"
-                    >
-                      <Edit2 className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteId(item.id)}
-                      className="p-2 text-rose-500 hover:text-rose-700 hover:bg-white rounded-lg transition-all"
-                      title="Hapus"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      {canPrint && (
+                        <button
+                          type="button"
+                          onClick={() => setPrintItem(item)}
+                          className="p-2 text-slate-500 hover:text-slate-800 hover:bg-white rounded-lg transition-all"
+                          title="Cetak Berita Acara Koordinasi"
+                        >
+                          <Printer className="w-4 h-4" />
+                        </button>
+                      )}
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => handleEdit(item)}
+                          className="p-2 text-indigo-500 hover:text-indigo-700 hover:bg-white rounded-lg transition-all"
+                          title="Edit"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => setDeleteId(item.id)}
+                          className="p-2 text-rose-500 hover:text-rose-700 hover:bg-white rounded-lg transition-all"
+                          title="Hapus"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             );
           })}
@@ -672,16 +710,18 @@ export default function KoordinasiOrtuView({
           {filteredRecords.length === 0 && (
             <div className="col-span-full py-20 text-center space-y-3">
               <p className="text-slate-400 italic text-sm">Belum ada catatan koordinasi orang tua yang sesuai</p>
-              <button
-                type="button"
-                onClick={() => {
-                  resetForm();
-                  setShowForm(true);
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-amber-50 text-amber-800 hover:bg-amber-100 rounded-xl text-xs font-bold transition-colors"
-              >
-                <Plus className="w-4 h-4" /> Catat Koordinasi Pertama
-              </button>
+              {canCreate && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetForm();
+                    setShowForm(true);
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-amber-50 text-amber-800 hover:bg-amber-100 rounded-xl text-xs font-bold transition-colors"
+                >
+                  <Plus className="w-4 h-4" /> Catat Koordinasi Pertama
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -769,7 +809,7 @@ export default function KoordinasiOrtuView({
           <div className="flex flex-wrap justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs">
             <span><strong>Status:</strong> {selectedStatus}</span>
             <span><strong>Media:</strong> {selectedMedia}</span>
-            <span><strong>Kelas:</strong> {selectedKelas}</span>
+            <span><strong>Kelas:</strong> {assignedKelas || selectedKelas}</span>
             <span><strong>Total Catatan:</strong> {filteredRecords.length}</span>
           </div>
 

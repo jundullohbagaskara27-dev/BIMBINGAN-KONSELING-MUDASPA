@@ -4,7 +4,7 @@ import {
   PieChart as PieChartIcon,
   Printer
 } from 'lucide-react';
-import { Siswa, Konseling, BimbinganKelompok, Konsultasi, KoordinasiOrtu, HomeVisit, Pelanggaran, Keterlambatan, Settings } from '../types.ts';
+import { Siswa, Konseling, BimbinganKelompok, Konsultasi, KoordinasiOrtu, HomeVisit, Pelanggaran, Keterlambatan, Settings, RolePermissions } from '../types.ts';
 import { 
   Tooltip, 
   ResponsiveContainer,
@@ -25,9 +25,12 @@ interface AnalisisViewProps {
   pelanggaran: Pelanggaran[];
   keterlambatan: Keterlambatan[];
   settings: Settings;
+  permissions?: RolePermissions;
 }
 
-export default function AnalisisView({ siswa, konseling, bimbinganKelompok, konsultasi, koordinasiOrtu, homeVisit, pelanggaran, keterlambatan, settings }: AnalisisViewProps) {
+export default function AnalisisView({ siswa, konseling, bimbinganKelompok, konsultasi, koordinasiOrtu, homeVisit, pelanggaran, keterlambatan, settings, permissions }: AnalisisViewProps) {
+  const canPrint = permissions ? permissions.canPrint : true;
+  const assignedKelas = permissions?.assignedKelas;
   const [showPrintModal, setShowPrintModal] = useState(false);
   const activeGuru = settings.guru_nama || settings.guru1_nama || 'Jundi Jundulloh, S.Pd';
 
@@ -148,16 +151,25 @@ export default function AnalisisView({ siswa, konseling, bimbinganKelompok, kons
     <div className="space-y-8">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Analisis &amp; Statistik Internal</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Analisis &amp; Statistik Internal</h1>
+            {assignedKelas && (
+              <span className="px-3 py-1 rounded-lg bg-teal-50 text-teal-700 border border-teal-200 text-xs font-bold">
+                Kelas {assignedKelas}
+              </span>
+            )}
+          </div>
           <p className="text-slate-500 text-sm mt-1">Laporan komprehensif efektivitas bimbingan dan peta kondisi siswa.</p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowPrintModal(true)}
-          className="bg-white hover:bg-slate-100 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200 shadow-xs self-start md:self-auto"
-        >
-          <Printer className="w-4 h-4 text-indigo-600" /> Cetak Laporan
-        </button>
+        {canPrint && (
+          <button
+            type="button"
+            onClick={() => setShowPrintModal(true)}
+            className="bg-white hover:bg-slate-100 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200 shadow-xs self-start md:self-auto"
+          >
+            <Printer className="w-4 h-4 text-indigo-600" /> Cetak Laporan
+          </button>
+        )}
       </div>
 
       <div className="grid lg:grid-cols-2 gap-8">

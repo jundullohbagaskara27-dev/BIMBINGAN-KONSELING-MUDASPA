@@ -12,7 +12,7 @@ import {
   Check,
   Printer
 } from 'lucide-react';
-import { Siswa, Konseling, Settings } from '../types.ts';
+import { Siswa, Konseling, Settings, RolePermissions } from '../types.ts';
 import { 
   collection, 
   addDoc, 
@@ -31,11 +31,18 @@ interface KonselingViewProps {
   konseling: Konseling[];
   siswa: Siswa[];
   settings: Settings;
+  permissions?: RolePermissions;
 }
 
 const LAYANAN_OPTIONS = ['Pribadi', 'Sosial', 'Akademik', 'Karir'];
 
-export default function KonselingView({ konseling, siswa, settings }: KonselingViewProps) {
+export default function KonselingView({ konseling, siswa, settings, permissions }: KonselingViewProps) {
+  const canCreate = permissions ? permissions.canCreate : true;
+  const canEdit = permissions ? permissions.canEdit : true;
+  const canDelete = permissions ? permissions.canDelete : true;
+  const canPrint = permissions ? permissions.canPrint : true;
+  const assignedKelas = permissions?.assignedKelas;
+
   const [showForm, setShowForm] = useState(false);
   const [showRecapPrint, setShowRecapPrint] = useState(false);
   const [printItem, setPrintItem] = useState<Konseling | null>(null);
@@ -44,6 +51,10 @@ export default function KonselingView({ konseling, siswa, settings }: KonselingV
 
   // Form State
   const activeGuru = settings.guru_nama || settings.guru1_nama || 'Jundi Jundulloh, S.Pd';
+  const defaultPelaksana =
+    permissions?.role === 'wali_kelas'
+      ? `${permissions.userName} (Wali Kelas ${permissions.assignedKelas || ''})`.trim()
+      : activeGuru;
   const [jenis, setJenis] = useState<'Individu' | 'Kelompok'>('Individu');
   const [siswaId, setSiswaId] = useState('');
   const [siswaIds, setSiswaIds] = useState<string[]>([]);
@@ -51,7 +62,7 @@ export default function KonselingView({ konseling, siswa, settings }: KonselingV
   const [memberKelas, setMemberKelas] = useState('Semua');
   const [tanggal, setTanggal] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [layanan, setLayanan] = useState('');
-  const [guru, setGuru] = useState(activeGuru);
+  const [guru, setGuru] = useState(defaultPelaksana);
   const [keterangan, setKeterangan] = useState('');
   const [tindaklanjut, setTindaklanjut] = useState('');
 
@@ -73,7 +84,7 @@ export default function KonselingView({ konseling, siswa, settings }: KonselingV
     setMemberKelas('Semua');
     setTanggal(format(new Date(), 'yyyy-MM-dd'));
     setLayanan('');
-    setGuru(activeGuru);
+    setGuru(defaultPelaksana);
     setKeterangan('');
     setTindaklanjut('');
     setEditingKonseling(null);
@@ -200,24 +211,35 @@ export default function KonselingView({ konseling, siswa, settings }: KonselingV
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Layanan Konseling</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Layanan Konseling</h1>
+            {assignedKelas && (
+              <span className="px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold">
+                Kelas {assignedKelas}
+              </span>
+            )}
+          </div>
           <p className="text-slate-500 text-sm mt-1">Dokumentasi sesi konseling individu maupun konseling kelompok siswa.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setShowRecapPrint(true)}
-            className="bg-white hover:bg-slate-100 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200 shadow-xs whitespace-nowrap"
-          >
-            <Printer className="w-4 h-4 text-blue-600" /> Cetak Laporan
-          </button>
-          <button 
-            type="button"
-            onClick={() => { resetForm(); setShowForm(true); }}
-            className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-blue-100 whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-4 h-4" /> Tambah Sesi
-          </button>
+          {canPrint && (
+            <button
+              type="button"
+              onClick={() => setShowRecapPrint(true)}
+              className="bg-white hover:bg-slate-100 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200 shadow-xs whitespace-nowrap"
+            >
+              <Printer className="w-4 h-4 text-blue-600" /> Cetak Laporan
+            </button>
+          )}
+          {canCreate && (
+            <button 
+              type="button"
+              onClick={() => { resetForm(); setShowForm(true); }}
+              className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-blue-100 whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-4 h-4" /> Tambah Sesi
+            </button>
+          )}
         </div>
       </div>
 
@@ -376,14 +398,16 @@ export default function KonselingView({ konseling, siswa, settings }: KonselingV
                         className="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
                     </div>
-                    <select
-                      value={memberKelas}
-                      onChange={(e) => setMemberKelas(e.target.value)}
-                      className="px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    >
-                      <option value="Semua">Semua Kelas</option>
-                      {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
-                    </select>
+                    {!assignedKelas && (
+                      <select
+                        value={memberKelas}
+                        onChange={(e) => setMemberKelas(e.target.value)}
+                        className="px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      >
+                        <option value="Semua">Semua Kelas</option>
+                        {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
+                      </select>
+                    )}
                   </div>
 
                   <div className="max-h-44 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pr-1">
@@ -473,14 +497,16 @@ export default function KonselingView({ konseling, siswa, settings }: KonselingV
                 className="w-full pl-11 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all text-sm font-medium"
               />
             </div>
-            <select 
-              value={selectedKelas}
-              onChange={(e) => setSelectedKelas(e.target.value)}
-              className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all text-sm font-bold text-slate-600 outline-none"
-            >
-              <option value="Semua">Semua Kelas</option>
-              {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
-            </select>
+            {!assignedKelas && (
+              <select 
+                value={selectedKelas}
+                onChange={(e) => setSelectedKelas(e.target.value)}
+                className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all text-sm font-bold text-slate-600 outline-none"
+              >
+                <option value="Semua">Semua Kelas</option>
+                {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
+              </select>
+            )}
 
             <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-xl shrink-0">
               {(['Semua', 'Individu', 'Kelompok'] as const).map((tab) => (
@@ -574,25 +600,35 @@ export default function KonselingView({ konseling, siswa, settings }: KonselingV
                   )}
                 </div>
 
-                <div className="bg-slate-50 px-4 py-2.5 flex items-center justify-between border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => setPrintItem(k)}
-                    className="text-xs font-bold text-slate-600 hover:text-blue-700 flex items-center gap-1.5 py-1 px-2.5 rounded-lg hover:bg-white transition-all"
-                    title="Cetak Catatan Konseling"
-                  >
-                    <Printer className="w-3.5 h-3.5" /> Cetak Catatan
-                  </button>
+                {(canPrint || canEdit || canDelete) && (
+                  <div className="bg-slate-50 px-4 py-2.5 flex items-center justify-between border-t border-slate-100">
+                    {canPrint ? (
+                      <button
+                        type="button"
+                        onClick={() => setPrintItem(k)}
+                        className="text-xs font-bold text-slate-600 hover:text-blue-700 flex items-center gap-1.5 py-1 px-2.5 rounded-lg hover:bg-white transition-all"
+                        title="Cetak Catatan Konseling"
+                      >
+                        <Printer className="w-3.5 h-3.5" /> Cetak Catatan
+                      </button>
+                    ) : <span />}
 
-                  <div className="flex gap-1">
-                    <button type="button" onClick={() => handleEdit(k)} className="p-2 text-indigo-500 hover:text-indigo-700 hover:bg-white rounded-lg transition-all" title="Edit">
-                      <Edit2 className="w-4 h-4" />
-                    </button>
-                    <button type="button" onClick={() => setDeleteId(k.id)} className="p-2 text-rose-500 hover:text-rose-700 hover:bg-white rounded-lg transition-all" title="Hapus">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {(canEdit || canDelete) && (
+                      <div className="flex gap-1">
+                        {canEdit && (
+                          <button type="button" onClick={() => handleEdit(k)} className="p-2 text-indigo-500 hover:text-indigo-700 hover:bg-white rounded-lg transition-all" title="Edit">
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button type="button" onClick={() => setDeleteId(k.id)} className="p-2 text-rose-500 hover:text-rose-700 hover:bg-white rounded-lg transition-all" title="Hapus">
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
-                </div>
+                )}
               </div>
             );
           })}
@@ -681,7 +717,7 @@ export default function KonselingView({ konseling, siswa, settings }: KonselingV
         >
           <div className="flex flex-wrap justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs">
             <span><strong>Jenis:</strong> {selectedJenis}</span>
-            <span><strong>Filter Kelas:</strong> {selectedKelas}</span>
+            <span><strong>Filter Kelas:</strong> {assignedKelas || selectedKelas}</span>
             <span><strong>Jumlah Sesi:</strong> {filteredKonseling.length} Sesi</span>
           </div>
 

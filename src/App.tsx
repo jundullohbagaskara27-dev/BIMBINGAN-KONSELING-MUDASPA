@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   collection, 
   onSnapshot, 
@@ -8,10 +8,30 @@ import {
   getDocFromServer 
 } from 'firebase/firestore';
 import { db, OperationType, handleFirestoreError } from './lib/firebase.ts';
-import { Siswa, Konseling, BimbinganKelompok, Konsultasi, KoordinasiOrtu, HomeVisit, Pelanggaran, Keterlambatan, CatatanPerkembangan, Settings } from './types.ts';
+import {
+  Siswa,
+  Konseling,
+  BimbinganKelompok,
+  Konsultasi,
+  KoordinasiOrtu,
+  HomeVisit,
+  Pelanggaran,
+  Keterlambatan,
+  CatatanPerkembangan,
+  Settings,
+  AppUser,
+  UserAccount
+} from './types.ts';
+import {
+  AppPage,
+  getAllowedPagesForRole,
+  getDefaultPageForRole,
+  getRolePermissions
+} from './lib/auth.ts';
 import Login from './components/Login.tsx';
 import Sidebar from './components/Sidebar.tsx';
 import Dashboard from './components/Dashboard.tsx';
+import PimpinanDashboardView from './components/PimpinanDashboardView.tsx';
 import SiswaView from './components/SiswaView.tsx';
 import KonselingView from './components/KonselingView.tsx';
 import BimbinganKelompokView from './components/BimbinganKelompokView.tsx';
@@ -26,12 +46,12 @@ import AnalisisView from './components/AnalisisView.tsx';
 import TindakLanjutView from './components/TindakLanjutView.tsx';
 import { motion, AnimatePresence } from 'motion/react';
 
-type Page = 'dashboard' | 'siswa' | 'pelanggaran' | 'konseling' | 'bimbingankelompok' | 'konsultasi' | 'koordinasiortu' | 'homevisit' | 'catatanperkembangan' | 'keterlambatan' | 'pengaturan' | 'analisis' | 'tindaklanjut';
-
 export default function App() {
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [currentPage, setCurrentPage] = useState<Page>('dashboard');
-  
+  const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
+  const [currentPage, setCurrentPage] = useState<AppPage>('dashboard');
+  const [accounts, setAccounts] = useState<UserAccount[]>([]);
+  const [accountsLoaded, setAccountsLoaded] = useState(false);
+
   const [siswa, setSiswa] = useState<Siswa[]>([]);
   const [konseling, setKonseling] = useState<Konseling[]>([]);
   const [bimbinganKelompok, setBimbinganKelompok] = useState<BimbinganKelompok[]>([]);
@@ -59,6 +79,20 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const unsubAccounts = onSnapshot(
+      collection(db, 'accounts'),
+      (snapshot) => {
+        setAccounts(
+          snapshot.docs.map(d => ({ id: d.id, ...d.data() } as UserAccount))
+        );
+        setAccountsLoaded(true);
+      },
+      (error) => {
+        setAccountsLoaded(true);
+        handleFirestoreError(error, OperationType.GET, 'accounts');
+      }
+    );
+
     const unsubSiswa = onSnapshot(query(collection(db, 'siswa'), orderBy('createdAt', 'desc')), 
       (snapshot) => {
         setSiswa(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Siswa)));
@@ -137,6 +171,7 @@ export default function App() {
     );
 
     return () => {
+      unsubAccounts();
       unsubSiswa();
       unsubKonseling();
       unsubBimbinganKelompok();
@@ -150,64 +185,291 @@ export default function App() {
     };
   }, []);
 
-  if (!isLoggedIn) {
-    return <Login onLogin={() => setIsLoggedIn(true)} />;
+  const scoped = useMemo(() => {
+    if (currentUser?.role === 'wali_kelas' && currentUser.kelas) {
+      const assignedKelas = currentUser.kelas;
+      const scopedSiswa = siswa.filter(s => s.kelas === assignedKelas);
+      const siswaIdSet = new Set(scopedSiswa.map(s => s.id));
+
+      return {
+        siswa: scopedSiswa,
+        pelanggaran: pelanggaran.filter(p => siswaIdSet.has(p.siswaId)),
+        keterlambatan: keterlambatan.filter(k => siswaIdSet.has(k.siswaId)),
+        konseling: konseling.filter(k => {
+          const ids =
+            k.siswaIds && k.siswaIds.length > 0
+              ? k.siswaIds
+              : k.siswaId
+                ? [k.siswaId]
+                : [];
+          return ids.some(id => siswaIdSet.has(id));
+        }),
+        bimbinganKelompok: bimbinganKelompok.filter(
+          bk =>
+            bk.kelas === assignedKelas ||
+            (bk.siswaIds || []).some(id => siswaIdSet.has(id))
+        ),
+        konsultasi: konsultasi.filter(ks => siswaIdSet.has(ks.siswaId)),
+        koordinasiOrtu: koordinasiOrtu.filter(ko => siswaIdSet.has(ko.siswaId)),
+        homeVisit: homeVisit.filter(hv => siswaIdSet.has(hv.siswaId)),
+        catatanPerkembangan: catatanPerkembangan.filter(cp => siswaIdSet.has(cp.siswaId))
+      };
+    }
+
+    return {
+      siswa,
+      pelanggaran,
+      keterlambatan,
+      konseling,
+      bimbinganKelompok,
+      konsultasi,
+      koordinasiOrtu,
+      homeVisit,
+      catatanPerkembangan
+    };
+  }, [
+    currentUser,
+    siswa,
+    pelanggaran,
+    keterlambatan,
+    konseling,
+    bimbinganKelompok,
+    konsultasi,
+    koordinasiOrtu,
+    homeVisit,
+    catatanPerkembangan
+  ]);
+
+  const permissions = useMemo(
+    () => (currentUser ? getRolePermissions(currentUser) : undefined),
+    [currentUser]
+  );
+
+  const handleLogin = (user: AppUser) => {
+    setCurrentUser(user);
+    setCurrentPage(getDefaultPageForRole(user.role));
+  };
+
+  if (!currentUser) {
+    return (
+      <Login
+        accounts={accounts}
+        accountsLoaded={accountsLoaded}
+        onLogin={handleLogin}
+      />
+    );
   }
 
+  const effectivePage: AppPage = getAllowedPagesForRole(currentUser.role).includes(currentPage)
+    ? currentPage
+    : getDefaultPageForRole(currentUser.role);
+
   const renderContent = () => {
-    switch (currentPage) {
+    switch (effectivePage) {
       case 'dashboard':
-        return <Dashboard siswa={siswa} konseling={konseling} bimbinganKelompok={bimbinganKelompok} konsultasi={konsultasi} koordinasiOrtu={koordinasiOrtu} homeVisit={homeVisit} pelanggaran={pelanggaran} keterlambatan={keterlambatan} />;
+        if (currentUser.role === 'pimpinan') {
+          return (
+            <PimpinanDashboardView
+              siswa={scoped.siswa}
+              konseling={scoped.konseling}
+              bimbinganKelompok={scoped.bimbinganKelompok}
+              konsultasi={scoped.konsultasi}
+              koordinasiOrtu={scoped.koordinasiOrtu}
+              homeVisit={scoped.homeVisit}
+              pelanggaran={scoped.pelanggaran}
+              keterlambatan={scoped.keterlambatan}
+              catatanPerkembangan={scoped.catatanPerkembangan}
+              settings={settings}
+              pimpinanNama={currentUser.nama}
+            />
+          );
+        }
+        return (
+          <Dashboard
+            siswa={scoped.siswa}
+            konseling={scoped.konseling}
+            bimbinganKelompok={scoped.bimbinganKelompok}
+            konsultasi={scoped.konsultasi}
+            koordinasiOrtu={scoped.koordinasiOrtu}
+            homeVisit={scoped.homeVisit}
+            pelanggaran={scoped.pelanggaran}
+            keterlambatan={scoped.keterlambatan}
+            kelasLabel={permissions?.assignedKelas}
+          />
+        );
       case 'siswa':
-        return <SiswaView siswa={siswa} settings={settings} />;
+        return (
+          <SiswaView
+            siswa={scoped.siswa}
+            settings={settings}
+            permissions={permissions}
+          />
+        );
       case 'konseling':
-        return <KonselingView konseling={konseling} siswa={siswa} settings={settings} />;
+        return (
+          <KonselingView
+            konseling={scoped.konseling}
+            siswa={scoped.siswa}
+            settings={settings}
+            permissions={permissions}
+          />
+        );
       case 'bimbingankelompok':
-        return <BimbinganKelompokView bimbinganKelompok={bimbinganKelompok} siswa={siswa} settings={settings} />;
+        return (
+          <BimbinganKelompokView
+            bimbinganKelompok={scoped.bimbinganKelompok}
+            siswa={scoped.siswa}
+            settings={settings}
+            permissions={permissions}
+          />
+        );
       case 'konsultasi':
-        return <KonsultasiView konsultasi={konsultasi} siswa={siswa} settings={settings} />;
+        return (
+          <KonsultasiView
+            konsultasi={scoped.konsultasi}
+            siswa={scoped.siswa}
+            settings={settings}
+            permissions={permissions}
+          />
+        );
       case 'koordinasiortu':
-        return <KoordinasiOrtuView koordinasiOrtu={koordinasiOrtu} siswa={siswa} settings={settings} />;
+        return (
+          <KoordinasiOrtuView
+            koordinasiOrtu={scoped.koordinasiOrtu}
+            siswa={scoped.siswa}
+            settings={settings}
+            permissions={permissions}
+          />
+        );
       case 'homevisit':
-        return <HomeVisitView homeVisit={homeVisit} siswa={siswa} settings={settings} />;
+        return (
+          <HomeVisitView
+            homeVisit={scoped.homeVisit}
+            siswa={scoped.siswa}
+            settings={settings}
+            permissions={permissions}
+          />
+        );
       case 'catatanperkembangan':
-        return <CatatanPerkembanganView catatanPerkembangan={catatanPerkembangan} siswa={siswa} konseling={konseling} bimbinganKelompok={bimbinganKelompok} konsultasi={konsultasi} koordinasiOrtu={koordinasiOrtu} homeVisit={homeVisit} pelanggaran={pelanggaran} keterlambatan={keterlambatan} settings={settings} />;
+        return (
+          <CatatanPerkembanganView
+            catatanPerkembangan={scoped.catatanPerkembangan}
+            siswa={scoped.siswa}
+            konseling={scoped.konseling}
+            bimbinganKelompok={scoped.bimbinganKelompok}
+            konsultasi={scoped.konsultasi}
+            koordinasiOrtu={scoped.koordinasiOrtu}
+            homeVisit={scoped.homeVisit}
+            pelanggaran={scoped.pelanggaran}
+            keterlambatan={scoped.keterlambatan}
+            settings={settings}
+            permissions={permissions}
+          />
+        );
       case 'pelanggaran':
-        return <PelanggaranView pelanggaran={pelanggaran} siswa={siswa} settings={settings} />;
+        return (
+          <PelanggaranView
+            pelanggaran={scoped.pelanggaran}
+            siswa={scoped.siswa}
+            settings={settings}
+            permissions={permissions}
+          />
+        );
       case 'keterlambatan':
-        return <KeterlambatanView keterlambatan={keterlambatan} siswa={siswa} settings={settings} />;
+        return (
+          <KeterlambatanView
+            keterlambatan={scoped.keterlambatan}
+            siswa={scoped.siswa}
+            settings={settings}
+            permissions={permissions}
+          />
+        );
       case 'tindaklanjut':
-        return <TindakLanjutView konseling={konseling} bimbinganKelompok={bimbinganKelompok} konsultasi={konsultasi} koordinasiOrtu={koordinasiOrtu} homeVisit={homeVisit} siswa={siswa} settings={settings} />;
+        return (
+          <TindakLanjutView
+            konseling={scoped.konseling}
+            bimbinganKelompok={scoped.bimbinganKelompok}
+            konsultasi={scoped.konsultasi}
+            koordinasiOrtu={scoped.koordinasiOrtu}
+            homeVisit={scoped.homeVisit}
+            siswa={scoped.siswa}
+            settings={settings}
+            permissions={permissions}
+          />
+        );
       case 'pengaturan':
-        return <SettingsView 
-          settings={settings} 
-          siswa={siswa}
-          konseling={konseling}
-          bimbinganKelompok={bimbinganKelompok}
-          konsultasi={konsultasi}
-          koordinasiOrtu={koordinasiOrtu}
-          homeVisit={homeVisit}
-          pelanggaran={pelanggaran}
-          keterlambatan={keterlambatan}
-          catatanPerkembangan={catatanPerkembangan}
-          allDataCount={siswa.length + konseling.length + bimbinganKelompok.length + konsultasi.length + koordinasiOrtu.length + homeVisit.length + pelanggaran.length + keterlambatan.length + catatanPerkembangan.length} 
-        />;
+        return (
+          <SettingsView
+            settings={settings}
+            siswa={siswa}
+            konseling={konseling}
+            bimbinganKelompok={bimbinganKelompok}
+            konsultasi={konsultasi}
+            koordinasiOrtu={koordinasiOrtu}
+            homeVisit={homeVisit}
+            pelanggaran={pelanggaran}
+            keterlambatan={keterlambatan}
+            catatanPerkembangan={catatanPerkembangan}
+            accounts={accounts}
+            allDataCount={
+              siswa.length +
+              konseling.length +
+              bimbinganKelompok.length +
+              konsultasi.length +
+              koordinasiOrtu.length +
+              homeVisit.length +
+              pelanggaran.length +
+              keterlambatan.length +
+              catatanPerkembangan.length
+            }
+          />
+        );
       case 'analisis':
-        return <AnalisisView siswa={siswa} konseling={konseling} bimbinganKelompok={bimbinganKelompok} konsultasi={konsultasi} koordinasiOrtu={koordinasiOrtu} homeVisit={homeVisit} pelanggaran={pelanggaran} keterlambatan={keterlambatan} settings={settings} />;
+        return (
+          <AnalisisView
+            siswa={scoped.siswa}
+            konseling={scoped.konseling}
+            bimbinganKelompok={scoped.bimbinganKelompok}
+            konsultasi={scoped.konsultasi}
+            koordinasiOrtu={scoped.koordinasiOrtu}
+            homeVisit={scoped.homeVisit}
+            pelanggaran={scoped.pelanggaran}
+            keterlambatan={scoped.keterlambatan}
+            settings={settings}
+            permissions={permissions}
+          />
+        );
       default:
-        return <Dashboard siswa={siswa} konseling={konseling} bimbinganKelompok={bimbinganKelompok} konsultasi={konsultasi} koordinasiOrtu={koordinasiOrtu} homeVisit={homeVisit} pelanggaran={pelanggaran} keterlambatan={keterlambatan} />;
+        return (
+          <Dashboard
+            siswa={scoped.siswa}
+            konseling={scoped.konseling}
+            bimbinganKelompok={scoped.bimbinganKelompok}
+            konsultasi={scoped.konsultasi}
+            koordinasiOrtu={scoped.koordinasiOrtu}
+            homeVisit={scoped.homeVisit}
+            pelanggaran={scoped.pelanggaran}
+            keterlambatan={scoped.keterlambatan}
+            kelasLabel={permissions?.assignedKelas}
+          />
+        );
     }
   };
 
   return (
     <div id="app-shell" className="flex h-screen bg-slate-50 overflow-hidden font-sans print:block print:h-auto print:overflow-visible print:bg-white">
-      <Sidebar currentPage={currentPage} onNavigate={setCurrentPage} onLogout={() => setIsLoggedIn(false)} />
+      <Sidebar
+        currentUser={currentUser}
+        currentPage={effectivePage}
+        onNavigate={setCurrentPage}
+        onLogout={() => setCurrentUser(null)}
+      />
       
       <main className="flex-1 flex flex-col relative overflow-y-auto print:block print:h-auto print:overflow-visible">
         <div className="flex-1 p-4 md:p-8 print:p-0">
           <AnimatePresence mode="wait">
             <motion.div
-              key={currentPage}
+              key={effectivePage}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}

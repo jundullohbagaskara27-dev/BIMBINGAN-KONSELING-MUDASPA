@@ -17,7 +17,7 @@ import {
   ChevronRight,
   Printer
 } from 'lucide-react';
-import { Siswa, HomeVisit, Settings } from '../types.ts';
+import { Siswa, HomeVisit, Settings, RolePermissions } from '../types.ts';
 import { 
   collection, 
   addDoc, 
@@ -36,11 +36,18 @@ interface HomeVisitViewProps {
   homeVisit: HomeVisit[];
   siswa: Siswa[];
   settings: Settings;
+  permissions?: RolePermissions;
 }
 
 const LAYANAN_OPTIONS = ['Pribadi', 'Sosial', 'Akademik', 'Karir'];
 
-export default function HomeVisitView({ homeVisit, siswa, settings }: HomeVisitViewProps) {
+export default function HomeVisitView({ homeVisit, siswa, settings, permissions }: HomeVisitViewProps) {
+  const canCreate = permissions ? permissions.canCreate : true;
+  const canEdit = permissions ? permissions.canEdit : true;
+  const canDelete = permissions ? permissions.canDelete : true;
+  const canPrint = permissions ? permissions.canPrint : true;
+  const assignedKelas = permissions?.assignedKelas;
+
   const [showForm, setShowForm] = useState(false);
   const [showRecapPrint, setShowRecapPrint] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -48,10 +55,14 @@ export default function HomeVisitView({ homeVisit, siswa, settings }: HomeVisitV
 
   // Form State
   const activeGuru = settings.guru_nama || settings.guru1_nama || 'Jundi Jundulloh, S.Pd';
+  const defaultPelaksana =
+    permissions?.role === 'wali_kelas'
+      ? `${permissions.userName} (Wali Kelas ${permissions.assignedKelas || ''})`.trim()
+      : activeGuru;
   const [siswaId, setSiswaId] = useState('');
   const [tanggal, setTanggal] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [layanan, setLayanan] = useState('');
-  const [guru, setGuru] = useState(activeGuru);
+  const [guru, setGuru] = useState(defaultPelaksana);
   const [keterangan, setKeterangan] = useState('');
   const [tindaklanjut, setTindaklanjut] = useState('');
   const [fotoList, setFotoList] = useState<string[]>([]);
@@ -79,7 +90,7 @@ export default function HomeVisitView({ homeVisit, siswa, settings }: HomeVisitV
     setSiswaId('');
     setTanggal(format(new Date(), 'yyyy-MM-dd'));
     setLayanan('');
-    setGuru(activeGuru);
+    setGuru(defaultPelaksana);
     setKeterangan('');
     setTindaklanjut('');
     setFotoList([]);
@@ -210,31 +221,40 @@ export default function HomeVisitView({ homeVisit, siswa, settings }: HomeVisitV
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900 tracking-tight flex items-center gap-3">
+          <h1 className="text-3xl font-bold text-slate-900 tracking-tight flex flex-wrap items-center gap-3">
             Home Visit
             <span className="text-xs bg-emerald-100 text-emerald-800 font-bold px-3 py-1 rounded-full uppercase tracking-wider">
               Dokumentasi Foto
             </span>
+            {assignedKelas && (
+              <span className="text-xs bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold px-3 py-1 rounded-full">
+                Kelas {assignedKelas}
+              </span>
+            )}
           </h1>
           <p className="text-slate-500 text-sm mt-1">
             Kunjungan rumah untuk pemantauan perkembangan siswa disertai arsip bukti dokumentasi foto.
           </p>
         </div>
         <div className="flex items-center gap-2.5 flex-wrap">
-          <button
-            type="button"
-            onClick={() => setShowRecapPrint(true)}
-            className="bg-white hover:bg-slate-100 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200 shadow-xs"
-          >
-            <Printer className="w-4 h-4 text-emerald-600" /> Cetak Laporan
-          </button>
-          <button 
-            type="button"
-            onClick={() => { resetForm(); setShowForm(true); }}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-emerald-100"
-          >
-            <Plus className="w-4 h-4" /> Tambah Kunjungan
-          </button>
+          {canPrint && (
+            <button
+              type="button"
+              onClick={() => setShowRecapPrint(true)}
+              className="bg-white hover:bg-slate-100 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200 shadow-xs"
+            >
+              <Printer className="w-4 h-4 text-emerald-600" /> Cetak Laporan
+            </button>
+          )}
+          {canCreate && (
+            <button 
+              type="button"
+              onClick={() => { resetForm(); setShowForm(true); }}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-emerald-100"
+            >
+              <Plus className="w-4 h-4" /> Tambah Kunjungan
+            </button>
+          )}
         </div>
       </div>
 
@@ -441,14 +461,16 @@ export default function HomeVisitView({ homeVisit, siswa, settings }: HomeVisitV
                 className="w-full pl-11 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all text-sm font-medium"
               />
             </div>
-            <select 
-              value={selectedKelas}
-              onChange={(e) => setSelectedKelas(e.target.value)}
-              className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all text-sm font-bold text-slate-600 outline-none"
-            >
-              <option value="Semua">Semua Kelas</option>
-              {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
-            </select>
+            {!assignedKelas && (
+              <select 
+                value={selectedKelas}
+                onChange={(e) => setSelectedKelas(e.target.value)}
+                className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all text-sm font-bold text-slate-600 outline-none"
+              >
+                <option value="Semua">Semua Kelas</option>
+                {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
+              </select>
+            )}
           </div>
           <div className="text-xs font-bold text-slate-400 uppercase tracking-widest">{filteredHV.length} Kunjungan Selesai</div>
         </div>
@@ -572,47 +594,59 @@ export default function HomeVisitView({ homeVisit, siswa, settings }: HomeVisitV
                       <span className="italic flex items-center gap-1">
                         <Camera className="w-3 h-3 text-slate-300" /> Belum ada foto dokumentasi
                       </span>
-                      <button 
-                        type="button"
-                        onClick={() => handleEdit(hv)}
-                        className="text-emerald-600 font-bold hover:underline"
-                      >
-                        + Tambah Foto
-                      </button>
+                      {canEdit && (
+                        <button 
+                          type="button"
+                          onClick={() => handleEdit(hv)} 
+                          className="text-emerald-600 font-bold hover:underline"
+                        >
+                          + Tambah Foto
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
 
                 {/* Card Actions Bottom */}
-                <div className="bg-slate-50/80 px-4 py-2.5 flex items-center justify-between border-t border-slate-100">
-                  <button 
-                    type="button"
-                    onClick={() => setPrintHV(hv)}
-                    className="text-xs font-bold text-slate-600 hover:text-emerald-700 flex items-center gap-1.5 py-1 px-2.5 rounded-lg hover:bg-white transition-all"
-                    title="Cetak Laporan Home Visit"
-                  >
-                    <Printer className="w-3.5 h-3.5" /> Cetak Laporan
-                  </button>
+                {(canPrint || canEdit || canDelete) && (
+                  <div className="bg-slate-50/80 px-4 py-2.5 flex items-center justify-between border-t border-slate-100">
+                    {canPrint ? (
+                      <button 
+                        type="button"
+                        onClick={() => setPrintHV(hv)}
+                        className="text-xs font-bold text-slate-600 hover:text-emerald-700 flex items-center gap-1.5 py-1 px-2.5 rounded-lg hover:bg-white transition-all"
+                        title="Cetak Laporan Home Visit"
+                      >
+                        <Printer className="w-3.5 h-3.5" /> Cetak Laporan
+                      </button>
+                    ) : <span />}
 
-                  <div className="flex items-center gap-1">
-                    <button 
-                      type="button"
-                      onClick={() => handleEdit(hv)} 
-                      className="p-1.5 text-indigo-500 hover:text-indigo-700 hover:bg-white rounded-lg transition-all" 
-                      title="Edit Data & Foto"
-                    >
-                      <Edit2 className="w-4 h-4" />
-                    </button>
-                    <button 
-                      type="button"
-                      onClick={() => setDeleteId(hv.id)} 
-                      className="p-1.5 text-rose-400 hover:text-rose-600 hover:bg-white rounded-lg transition-all" 
-                      title="Hapus Kunjungan"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {(canEdit || canDelete) && (
+                      <div className="flex items-center gap-1">
+                        {canEdit && (
+                          <button 
+                            type="button"
+                            onClick={() => handleEdit(hv)} 
+                            className="p-1.5 text-indigo-500 hover:text-indigo-700 hover:bg-white rounded-lg transition-all" 
+                            title="Edit Data & Foto"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button 
+                            type="button"
+                            onClick={() => setDeleteId(hv.id)} 
+                            className="p-1.5 text-rose-400 hover:text-rose-600 hover:bg-white rounded-lg transition-all" 
+                            title="Hapus Kunjungan"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
-                </div>
+                )}
               </div>
             );
           })}
@@ -809,7 +843,7 @@ export default function HomeVisitView({ homeVisit, siswa, settings }: HomeVisitV
           onClose={() => setShowRecapPrint(false)}
         >
           <div className="flex flex-wrap justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs">
-            <span><strong>Filter Kelas:</strong> {selectedKelas}</span>
+            <span><strong>Filter Kelas:</strong> {assignedKelas || selectedKelas}</span>
             <span><strong>Total Kunjungan:</strong> {filteredHV.length} Kegiatan</span>
           </div>
 

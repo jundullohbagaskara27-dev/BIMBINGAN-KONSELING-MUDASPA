@@ -15,7 +15,13 @@ import {
   FileText,
   Layers,
   Filter,
-  RotateCcw
+  RotateCcw,
+  Users,
+  KeyRound,
+  Plus,
+  Edit2,
+  Power,
+  Shield
 } from 'lucide-react';
 import {
   Settings,
@@ -28,16 +34,22 @@ import {
   Pelanggaran,
   Keterlambatan,
   CatatanPerkembangan,
+  UserAccount,
+  UserRole,
   DAFTAR_KELAS_MUDASPA
 } from '../types.ts';
 import {
   doc,
   setDoc,
+  addDoc,
+  updateDoc,
   collection,
   getDocs,
-  deleteDoc
+  deleteDoc,
+  serverTimestamp
 } from 'firebase/firestore';
 import { db, OperationType, handleFirestoreError } from '../lib/firebase.ts';
+import { hashPassword, ROLE_LABELS, ROLE_BADGE_CLASSES } from '../lib/auth.ts';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   ALL_MENU_KEYS,
@@ -67,8 +79,16 @@ interface SettingsViewProps {
   pelanggaran: Pelanggaran[];
   keterlambatan: Keterlambatan[];
   catatanPerkembangan: CatatanPerkembangan[];
+  accounts: UserAccount[];
   allDataCount: number;
 }
+
+const ROLE_ORDER: Record<UserRole, number> = {
+  guru_bk: 0,
+  pimpinan: 1,
+  wali_kelas: 2,
+  guru_piket: 3
+};
 
 export default function SettingsView({
   settings,
@@ -80,7 +100,8 @@ export default function SettingsView({
   homeVisit,
   pelanggaran,
   keterlambatan,
-  catatanPerkembangan
+  catatanPerkembangan,
+  accounts
 }: SettingsViewProps) {
   const [guruNama, setGuruNama] = useState(
     settings.guru_nama || settings.guru1_nama || 'Jundi Jundulloh, S.Pd'
@@ -89,6 +110,19 @@ export default function SettingsView({
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [confirmText, setConfirmText] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Account Management State
+  const [accountRoleFilter, setAccountRoleFilter] = useState<'Semua' | UserRole>('Semua');
+  const [showAccountModal, setShowAccountModal] = useState(false);
+  const [editingAccount, setEditingAccount] = useState<UserAccount | null>(null);
+  const [accNama, setAccNama] = useState('');
+  const [accUsername, setAccUsername] = useState('');
+  const [accRole, setAccRole] = useState<UserRole>('wali_kelas');
+  const [accKelas, setAccKelas] = useState(DAFTAR_KELAS_MUDASPA[0]);
+  const [accPassword, setAccPassword] = useState('');
+  const [accIsActive, setAccIsActive] = useState(true);
+  const [accError, setAccError] = useState<string | null>(null);
+  const [isSavingAccount, setIsSavingAccount] = useState(false);
 
   // Recap filter state
   const [filterKelas, setFilterKelas] = useState('Semua');
@@ -430,6 +464,191 @@ export default function SettingsView({
       });
     } finally {
       setIsDeleting(false);
+    }
+  };
+
+  const sortedAccounts = useMemo(() => {
+    return [...accounts]
+      .filter(a => accountRoleFilter === 'Semua' || a.role === accountRoleFilter)
+      .sort((a, b) => {
+        const orderDiff = (ROLE_ORDER[a.role] ?? 99) - (ROLE_ORDER[b.role] ?? 99);
+        if (orderDiff !== 0) return orderDiff;
+        const kelasA = a.kelas || '';
+        const kelasB = b.kelas || '';
+        if (kelasA !== kelasB) return kelasA.localeCompare(kelasB);
+        return (a.nama || '').localeCompare(b.nama || '');
+      });
+  }, [accounts, accountRoleFilter]);
+
+  const activeGuruBkCount = useMemo(
+    () => accounts.filter(a => a.role === 'guru_bk' && a.isActive).length,
+    [accounts]
+  );
+
+  const openAddAccount = () => {
+    setEditingAccount(null);
+    setAccNama('');
+    setAccUsername('');
+    setAccRole('wali_kelas');
+    setAccKelas(DAFTAR_KELAS_MUDASPA[0]);
+    setAccPassword('');
+    setAccIsActive(true);
+    setAccError(null);
+    setShowAccountModal(true);
+  };
+
+  const openEditAccount = (acc: UserAccount) => {
+    setEditingAccount(acc);
+    setAccNama(acc.nama || '');
+    setAccUsername(acc.username || '');
+    setAccRole(acc.role);
+    setAccKelas(acc.kelas || DAFTAR_KELAS_MUDASPA[0]);
+    setAccPassword('');
+    setAccIsActive(acc.isActive);
+    setAccError(null);
+    setShowAccountModal(true);
+  };
+
+  const handleSaveAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAccError(null);
+
+    const cleanNama = accNama.trim();
+    const cleanUsername = accUsername.trim().toLowerCase();
+    const cleanPassword = accPassword.trim();
+
+    if (!cleanNama || !cleanUsername) {
+      setAccError('Nama lengkap dan username wajib diisi.');
+      return;
+    }
+    if (/\s/.test(cleanUsername)) {
+      setAccError('Username tidak boleh mengandung spasi.');
+      return;
+    }
+
+    const duplicate = accounts.find(
+      a => a.username.toLowerCase() === cleanUsername && a.id !== editingAccount?.id
+    );
+    if (duplicate) {
+      setAccError(`Username "${cleanUsername}" sudah digunakan oleh akun lain.`);
+      return;
+    }
+
+    if (accRole === 'wali_kelas' && !accKelas) {
+      setAccError('Pilih kelas binaan untuk akun Wali Kelas.');
+      return;
+    }
+
+    if (!editingAccount && cleanPassword.length < 4) {
+      setAccError('Password wajib diisi minimal 4 karakter untuk akun baru.');
+      return;
+    }
+    if (editingAccount && cleanPassword.length > 0 && cleanPassword.length < 4) {
+      setAccError('Password baru minimal 4 karakter.');
+      return;
+    }
+
+    if (
+      editingAccount &&
+      !accIsActive &&
+      (editingAccount.username.toLowerCase() === 'gurubk' ||
+        (editingAccount.role === 'guru_bk' && editingAccount.isActive && activeGuruBkCount <= 1))
+    ) {
+      setAccError('Akun Admin Guru BK utama tidak dapat dinonaktifkan.');
+      return;
+    }
+
+    setIsSavingAccount(true);
+    try {
+      const nowIso = new Date().toISOString();
+      const baseData: {
+        nama: string;
+        username: string;
+        role: UserRole;
+        isActive: boolean;
+        kelas?: string;
+      } = {
+        nama: cleanNama,
+        username: cleanUsername,
+        role: accRole,
+        isActive: accIsActive
+      };
+      if (accRole === 'wali_kelas') {
+        baseData.kelas = accKelas;
+      }
+
+      if (editingAccount) {
+        const updatePayload: Record<string, unknown> = {
+          ...baseData,
+          updatedAt: nowIso
+        };
+        if (accRole !== 'wali_kelas') {
+          updatePayload.kelas = '';
+        }
+        if (cleanPassword.length > 0) {
+          updatePayload.passwordHash = await hashPassword(cleanPassword);
+        }
+        await updateDoc(doc(db, 'accounts', editingAccount.id), updatePayload);
+        setStatusNotice({
+          type: 'success',
+          message: `Akun "${cleanNama}" (${ROLE_LABELS[accRole]}) berhasil diperbarui.`
+        });
+      } else {
+        const passwordHash = await hashPassword(cleanPassword);
+        await addDoc(collection(db, 'accounts'), {
+          ...baseData,
+          passwordHash,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          serverCreatedAt: serverTimestamp()
+        });
+        setStatusNotice({
+          type: 'success',
+          message: `Akun baru "${cleanNama}" (${ROLE_LABELS[accRole]}) berhasil ditambahkan.`
+        });
+      }
+      setShowAccountModal(false);
+    } catch (error) {
+      setAccError(
+        'Gagal menyimpan akun: ' + (error instanceof Error ? error.message : String(error))
+      );
+      handleFirestoreError(error, OperationType.WRITE, 'accounts');
+    } finally {
+      setIsSavingAccount(false);
+    }
+  };
+
+  const handleToggleAccountActive = async (acc: UserAccount) => {
+    setStatusNotice(null);
+    if (
+      acc.isActive &&
+      (acc.username.toLowerCase() === 'gurubk' ||
+        (acc.role === 'guru_bk' && activeGuruBkCount <= 1))
+    ) {
+      setStatusNotice({
+        type: 'error',
+        message: 'Akun Admin Guru BK utama tidak dapat dinonaktifkan.'
+      });
+      return;
+    }
+
+    try {
+      const nextState = !acc.isActive;
+      await updateDoc(doc(db, 'accounts', acc.id), {
+        isActive: nextState,
+        updatedAt: new Date().toISOString()
+      });
+      setStatusNotice({
+        type: 'success',
+        message: `Akun "${acc.nama}" berhasil ${nextState ? 'diaktifkan' : 'dinonaktifkan'}.`
+      });
+    } catch (error) {
+      setStatusNotice({
+        type: 'error',
+        message:
+          'Gagal mengubah status akun: ' +
+          (error instanceof Error ? error.message : String(error))
+      });
     }
   };
 
@@ -891,6 +1110,136 @@ export default function SettingsView({
       </div>
 
       {/* ================================================================= */}
+      {/* MANAJEMEN AKUN PENGGUNA (WALI KELAS, PIMPINAN, GURU PIKET, BK)    */}
+      {/* ================================================================= */}
+      <div className="bg-white p-6 md:p-8 rounded-2xl shadow-xs border border-slate-200 space-y-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-5">
+          <div className="flex items-center gap-3">
+            <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
+              <Users className="w-6 h-6" />
+            </div>
+            <div>
+              <h2 className="font-bold text-xl text-slate-900">
+                Manajemen Akun Pengguna
+              </h2>
+              <p className="text-xs text-slate-500">
+                Kelola akun login &amp; hak akses untuk Guru BK, Seluruh Wali Kelas, Pimpinan Sekolah, dan Guru Piket.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <select
+              value={accountRoleFilter}
+              onChange={e => setAccountRoleFilter(e.target.value as 'Semua' | UserRole)}
+              className="px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="Semua">Semua Peran ({accounts.length})</option>
+              <option value="guru_bk">Guru BK</option>
+              <option value="wali_kelas">Wali Kelas</option>
+              <option value="pimpinan">Pimpinan Sekolah</option>
+              <option value="guru_piket">Guru Piket</option>
+            </select>
+
+            <button
+              type="button"
+              onClick={openAddAccount}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-2 shadow-sm"
+            >
+              <Plus className="w-4 h-4" /> Tambah Akun
+            </button>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto border border-slate-200 rounded-xl">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                <th className="px-4 py-3">Nama Pengguna</th>
+                <th className="px-4 py-3">Username</th>
+                <th className="px-4 py-3">Peran &amp; Hak Akses</th>
+                <th className="px-4 py-3">Cakupan Kelas</th>
+                <th className="px-4 py-3 text-center">Status</th>
+                <th className="px-4 py-3 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {sortedAccounts.map(acc => (
+                <tr
+                  key={acc.id}
+                  className={`hover:bg-slate-50/80 transition-colors ${!acc.isActive ? 'opacity-60' : ''}`}
+                >
+                  <td className="px-4 py-3 font-bold text-slate-900">{acc.nama}</td>
+                  <td className="px-4 py-3">
+                    <code className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
+                      {acc.username}
+                    </code>
+                  </td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg border text-[11px] font-bold ${ROLE_BADGE_CLASSES[acc.role]}`}
+                    >
+                      <Shield className="w-3 h-3" />
+                      {ROLE_LABELS[acc.role]}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 font-semibold text-slate-700">
+                    {acc.role === 'wali_kelas' && acc.kelas
+                      ? `Kelas ${acc.kelas}`
+                      : acc.role === 'guru_piket'
+                        ? 'Terlambat & Pelanggaran'
+                        : 'Seluruh Sekolah'}
+                  </td>
+                  <td className="px-4 py-3 text-center">
+                    <span
+                      className={`inline-flex px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${
+                        acc.isActive
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : 'bg-slate-100 text-slate-500 border border-slate-200'
+                      }`}
+                    >
+                      {acc.isActive ? 'Aktif' : 'Nonaktif'}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditAccount(acc)}
+                        className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold text-[11px] inline-flex items-center gap-1 transition-colors"
+                        title="Edit Akun atau Reset Password"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" /> Edit / Reset PW
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleAccountActive(acc)}
+                        className={`p-1.5 rounded-lg transition-colors ${
+                          acc.isActive
+                            ? 'bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600'
+                            : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700'
+                        }`}
+                        title={acc.isActive ? 'Nonaktifkan Akun' : 'Aktifkan Akun'}
+                      >
+                        <Power className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {sortedAccounts.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                    Belum ada akun pada filter ini.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* ================================================================= */}
       {/* IDENTITAS GURU BK & PEMELIHARAAN CATATAN                           */}
       {/* ================================================================= */}
       <div className="grid md:grid-cols-2 gap-8">
@@ -1096,6 +1445,148 @@ export default function SettingsView({
           </div>
         )}
       </AnimatePresence>
+
+      {/* Modal Tambah / Edit Akun Pengguna */}
+      {showAccountModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+          <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+              <div className="flex items-center gap-2.5">
+                <KeyRound className="w-5 h-5 text-indigo-600" />
+                <h3 className="font-bold text-lg text-slate-900">
+                  {editingAccount ? 'Edit Akun & Reset Password' : 'Tambah Akun Pengguna Baru'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => !isSavingAccount && setShowAccountModal(false)}
+                className="p-2 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-200 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveAccount} className="p-6 space-y-4">
+              {accError && (
+                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-semibold">
+                  {accError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">
+                  Nama Lengkap &amp; Gelar *
+                </label>
+                <input
+                  value={accNama}
+                  onChange={e => setAccNama(e.target.value)}
+                  placeholder="Contoh: Wali Kelas X-1 / Kepala Sekolah"
+                  required
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    Username Login *
+                  </label>
+                  <input
+                    value={accUsername}
+                    onChange={e => setAccUsername(e.target.value)}
+                    placeholder="Contoh: walas.x1"
+                    required
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    Peran / Role *
+                  </label>
+                  <select
+                    value={accRole}
+                    onChange={e => setAccRole(e.target.value as UserRole)}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="wali_kelas">Wali Kelas</option>
+                    <option value="pimpinan">Pimpinan Sekolah</option>
+                    <option value="guru_piket">Guru Piket</option>
+                    <option value="guru_bk">Guru BK (Admin)</option>
+                  </select>
+                </div>
+              </div>
+
+              {accRole === 'wali_kelas' && (
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    Kelas Binaan (Terkunci untuk Wali Kelas) *
+                  </label>
+                  <select
+                    value={accKelas}
+                    onChange={e => setAccKelas(e.target.value)}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    {availableClasses.map(k => (
+                      <option key={k} value={k}>
+                        Kelas {k}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">
+                  {editingAccount ? 'Password Baru (Opsional)' : 'Password *'}
+                </label>
+                <input
+                  type="password"
+                  value={accPassword}
+                  onChange={e => setAccPassword(e.target.value)}
+                  placeholder={
+                    editingAccount
+                      ? 'Kosongkan jika tidak mengubah password'
+                      : 'Minimal 4 karakter'
+                  }
+                  minLength={editingAccount ? undefined : 4}
+                  required={!editingAccount}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-700 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={accIsActive}
+                  onChange={e => setAccIsActive(e.target.checked)}
+                  className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                Akun aktif dan diizinkan masuk ke aplikasi
+              </label>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowAccountModal(false)}
+                  disabled={isSavingAccount}
+                  className="px-4 py-2.5 rounded-xl font-bold text-xs text-slate-600 bg-slate-100 hover:bg-slate-200"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingAccount}
+                  className="px-5 py-2.5 rounded-xl font-bold text-xs text-white bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-300 flex items-center gap-1.5"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  {isSavingAccount ? 'Menyimpan...' : 'Simpan Akun'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

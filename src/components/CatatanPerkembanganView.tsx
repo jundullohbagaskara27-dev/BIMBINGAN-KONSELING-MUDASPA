@@ -29,6 +29,7 @@ import {
   Pelanggaran,
   Keterlambatan,
   Settings,
+  RolePermissions,
   DAFTAR_KELAS_MUDASPA
 } from '../types.ts';
 import {
@@ -63,6 +64,7 @@ interface CatatanPerkembanganViewProps {
   pelanggaran: Pelanggaran[];
   keterlambatan: Keterlambatan[];
   settings: Settings;
+  permissions?: RolePermissions;
 }
 
 const ASPEK_OPTIONS = [
@@ -98,8 +100,15 @@ export default function CatatanPerkembanganView({
   homeVisit,
   pelanggaran,
   keterlambatan,
-  settings
+  settings,
+  permissions
 }: CatatanPerkembanganViewProps) {
+  const canCreate = permissions ? permissions.canCreate : true;
+  const canEdit = permissions ? permissions.canEdit : true;
+  const canDelete = permissions ? permissions.canDelete : true;
+  const canPrint = permissions ? permissions.canPrint : true;
+  const assignedKelas = permissions?.assignedKelas;
+
   const [activeTab, setActiveTab] = useState<'per_siswa' | 'semua_catatan'>('per_siswa');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedKelas, setSelectedKelas] = useState('Semua');
@@ -110,8 +119,12 @@ export default function CatatanPerkembanganView({
   const [showForm, setShowForm] = useState(false);
   const [editingItem, setEditingItem] = useState<CatatanPerkembangan | null>(null);
   const activeGuru = settings.guru_nama || settings.guru1_nama || 'Jundi Jundulloh, S.Pd';
+  const defaultPelaksana =
+    permissions?.role === 'wali_kelas'
+      ? `${permissions.userName} (Wali Kelas ${permissions.assignedKelas || ''})`.trim()
+      : activeGuru;
 
-  const [formKelasFilter, setFormKelasFilter] = useState('Semua');
+  const [formKelasFilter, setFormKelasFilter] = useState(assignedKelas || 'Semua');
   const [siswaId, setSiswaId] = useState('');
   const [tanggal, setTanggal] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [semester, setSemester] = useState('Ganjil');
@@ -120,7 +133,7 @@ export default function CatatanPerkembanganView({
   const [kondisiAwal, setKondisiAwal] = useState('');
   const [catatan, setCatatan] = useState('');
   const [rekomendasi, setRekomendasi] = useState('');
-  const [guru, setGuru] = useState(activeGuru);
+  const [guru, setGuru] = useState(defaultPelaksana);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -145,12 +158,12 @@ export default function CatatanPerkembanganView({
   const [batchSources, setBatchSources] = useState<SourceMenuKey[]>(
     SOURCE_MENU_LIST.map(m => m.key)
   );
-  const [batchKelas, setBatchKelas] = useState('Semua');
+  const [batchKelas, setBatchKelas] = useState(assignedKelas || 'Semua');
   const [batchOnlyWithoutNotes, setBatchOnlyWithoutNotes] = useState(true);
   const [batchDateMode, setBatchDateMode] = useState<'today' | 'latest_activity'>('latest_activity');
   const [batchCustomDate, setBatchCustomDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [batchSemester, setBatchSemester] = useState('Ganjil');
-  const [batchGuru, setBatchGuru] = useState(activeGuru);
+  const [batchGuru, setBatchGuru] = useState(defaultPelaksana);
   const [batchExcludedIds, setBatchExcludedIds] = useState<string[]>([]);
   const [isBatchSaving, setIsBatchSaving] = useState(false);
   const [batchBanner, setBatchBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -337,7 +350,7 @@ export default function CatatanPerkembanganView({
   ]);
 
   const resetForm = () => {
-    setFormKelasFilter('Semua');
+    setFormKelasFilter(assignedKelas || 'Semua');
     setSiswaId('');
     setTanggal(format(new Date(), 'yyyy-MM-dd'));
     setSemester('Ganjil');
@@ -346,7 +359,7 @@ export default function CatatanPerkembanganView({
     setKondisiAwal('');
     setCatatan('');
     setRekomendasi('');
-    setGuru(activeGuru);
+    setGuru(defaultPelaksana);
     setFormError(null);
     setFormPullMessage(null);
     setFormSelectedSources(SOURCE_MENU_LIST.map(m => m.key));
@@ -426,7 +439,7 @@ export default function CatatanPerkembanganView({
         kondisiAwal: kondisiAwal.trim(),
         catatan: catatan.trim(),
         rekomendasi: rekomendasi.trim(),
-        guru: guru.trim() || activeGuru
+        guru: guru.trim() || defaultPelaksana
       };
 
       if (editingItem) {
@@ -616,7 +629,8 @@ export default function CatatanPerkembanganView({
   );
 
   const handleOpenBatchModal = () => {
-    setBatchGuru(activeGuru);
+    setBatchKelas(assignedKelas || 'Semua');
+    setBatchGuru(defaultPelaksana);
     setBatchCustomDate(format(new Date(), 'yyyy-MM-dd'));
     setBatchExcludedIds([]);
     setBatchBanner(null);
@@ -648,7 +662,7 @@ export default function CatatanPerkembanganView({
             kondisiAwal: draft.kondisiAwal,
             catatan: draft.catatan,
             rekomendasi: draft.rekomendasi,
-            guru: batchGuru.trim() || activeGuru,
+            guru: batchGuru.trim() || defaultPelaksana,
             createdAt: serverTimestamp()
           });
           savedCount += 1;
@@ -787,6 +801,11 @@ export default function CatatanPerkembanganView({
         <div>
           <h1 className="text-3xl font-bold text-slate-900 tracking-tight">
             Catatan Perkembangan Siswa
+            {assignedKelas && (
+              <span className="ml-2.5 inline-flex items-center px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold align-middle">
+                Kelas {assignedKelas}
+              </span>
+            )}
           </h1>
           <p className="text-slate-500 text-sm mt-1">
             Pemantauan perkembangan berkala dan rekam jejak layanan BK untuk setiap peserta didik.
@@ -794,27 +813,33 @@ export default function CatatanPerkembanganView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={handleOpenBatchModal}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-emerald-100"
-          >
-            <DatabaseZap className="w-4 h-4" /> Ambil dari Data Layanan
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowRecapPrint(true)}
-            className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-xs"
-          >
-            <Printer className="w-4 h-4 text-indigo-600" /> Cetak Rekap
-          </button>
-          <button
-            type="button"
-            onClick={() => openAddForStudent()}
-            className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-indigo-100"
-          >
-            <Plus className="w-5 h-5" /> Tambah Catatan
-          </button>
+          {canCreate && (
+            <button
+              type="button"
+              onClick={handleOpenBatchModal}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-emerald-100"
+            >
+              <DatabaseZap className="w-4 h-4" /> Ambil dari Data Layanan
+            </button>
+          )}
+          {canPrint && (
+            <button
+              type="button"
+              onClick={() => setShowRecapPrint(true)}
+              className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-xs"
+            >
+              <Printer className="w-4 h-4 text-indigo-600" /> Cetak Rekap
+            </button>
+          )}
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() => openAddForStudent()}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-indigo-100"
+            >
+              <Plus className="w-5 h-5" /> Tambah Catatan
+            </button>
+          )}
         </div>
       </div>
 
@@ -920,7 +945,7 @@ export default function CatatanPerkembanganView({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className={`grid grid-cols-1 sm:grid-cols-2 ${assignedKelas ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-3`}>
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
@@ -931,18 +956,20 @@ export default function CatatanPerkembanganView({
             />
           </div>
 
-          <select
-            value={selectedKelas}
-            onChange={e => setSelectedKelas(e.target.value)}
-            className="px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-          >
-            <option value="Semua">Semua Kelas</option>
-            {classes.map(c => (
-              <option key={c} value={c}>
-                Kelas {c}
-              </option>
-            ))}
-          </select>
+          {!assignedKelas && (
+            <select
+              value={selectedKelas}
+              onChange={e => setSelectedKelas(e.target.value)}
+              className="px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="Semua">Semua Kelas</option>
+              {classes.map(c => (
+                <option key={c} value={c}>
+                  Kelas {c}
+                </option>
+              ))}
+            </select>
+          )}
 
           <select
             value={selectedAspek}
@@ -1103,7 +1130,8 @@ export default function CatatanPerkembanganView({
                       </td>
                       <td className="px-4 py-3.5 text-right">
                         <div className="inline-flex items-center gap-1.5">
-                          {!latest &&
+                          {canCreate &&
+                            !latest &&
                             (sum?.konselingCount || 0) +
                               (sum?.bimbKelCount || 0) +
                               (sum?.konsultasiCount || 0) +
@@ -1121,14 +1149,16 @@ export default function CatatanPerkembanganView({
                                 <Sparkles className="w-3.5 h-3.5" /> Tarik
                               </button>
                             )}
-                          <button
-                            type="button"
-                            onClick={() => openAddForStudent(s)}
-                            className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold text-[11px] flex items-center gap-1 transition-all"
-                            title="Catat Perkembangan Siswa Ini"
-                          >
-                            <Plus className="w-3.5 h-3.5" /> Catat
-                          </button>
+                          {canCreate && (
+                            <button
+                              type="button"
+                              onClick={() => openAddForStudent(s)}
+                              className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold text-[11px] flex items-center gap-1 transition-all"
+                              title="Catat Perkembangan Siswa Ini"
+                            >
+                              <Plus className="w-3.5 h-3.5" /> Catat
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => setDetailSiswa(s)}
@@ -1137,14 +1167,16 @@ export default function CatatanPerkembanganView({
                           >
                             <Eye className="w-3.5 h-3.5" /> Riwayat
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => setPrintStudent(s)}
-                            className="p-1.5 bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 rounded-lg transition-all"
-                            title="Cetak Buku Catatan Perkembangan Siswa"
-                          >
-                            <Printer className="w-4 h-4" />
-                          </button>
+                          {canPrint && (
+                            <button
+                              type="button"
+                              onClick={() => setPrintStudent(s)}
+                              className="p-1.5 bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 rounded-lg transition-all"
+                              title="Cetak Buku Catatan Perkembangan Siswa"
+                            >
+                              <Printer className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -1198,30 +1230,36 @@ export default function CatatanPerkembanganView({
                     <span className="text-xs font-medium text-slate-500 flex items-center gap-1 mr-2">
                       <Calendar className="w-3.5 h-3.5" /> {formatTgl(item.tanggal)}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setPrintSingleNote(item)}
-                      className="p-2 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all"
-                      title="Cetak Catatan"
-                    >
-                      <Printer className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleEdit(item)}
-                      className="p-2 text-slate-500 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-all"
-                      title="Edit Catatan"
-                    >
-                      <Edit2 className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteId(item.id)}
-                      className="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all"
-                      title="Hapus Catatan"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {canPrint && (
+                      <button
+                        type="button"
+                        onClick={() => setPrintSingleNote(item)}
+                        className="p-2 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all"
+                        title="Cetak Catatan"
+                      >
+                        <Printer className="w-4 h-4" />
+                      </button>
+                    )}
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => handleEdit(item)}
+                        className="p-2 text-slate-500 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-all"
+                        title="Edit Catatan"
+                      >
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                    )}
+                    {canDelete && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteId(item.id)}
+                        className="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all"
+                        title="Hapus Catatan"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -1283,26 +1321,28 @@ export default function CatatanPerkembanganView({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">
-                    Filter Kelas
-                  </label>
-                  <select
-                    value={formKelasFilter}
-                    onChange={e => setFormKelasFilter(e.target.value)}
-                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="Semua">Semua Kelas</option>
-                    {classes.map(c => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div className={`grid grid-cols-1 ${assignedKelas ? '' : 'md:grid-cols-3'} gap-3`}>
+                {!assignedKelas && (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">
+                      Filter Kelas
+                    </label>
+                    <select
+                      value={formKelasFilter}
+                      onChange={e => setFormKelasFilter(e.target.value)}
+                      className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                      <option value="Semua">Semua Kelas</option>
+                      {classes.map(c => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
-                <div className="md:col-span-2">
+                <div className={assignedKelas ? '' : 'md:col-span-2'}>
                   <label className="block text-xs font-bold text-slate-600 mb-1">
                     Nama Peserta Didik *
                   </label>
@@ -1554,16 +1594,18 @@ export default function CatatanPerkembanganView({
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPrintStudent(detailSiswa);
-                    setDetailSiswa(null);
-                  }}
-                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"
-                >
-                  <Printer className="w-4 h-4" /> Cetak Profil
-                </button>
+                {canPrint && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPrintStudent(detailSiswa);
+                      setDetailSiswa(null);
+                    }}
+                    className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"
+                  >
+                    <Printer className="w-4 h-4" /> Cetak Profil
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setDetailSiswa(null)}
@@ -1602,17 +1644,21 @@ export default function CatatanPerkembanganView({
             </div>
 
             <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-between items-center">
-              <button
-                type="button"
-                onClick={() => {
-                  const s = detailSiswa;
-                  setDetailSiswa(null);
-                  openAddForStudent(s);
-                }}
-                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"
-              >
-                <Plus className="w-4 h-4" /> Tambah Catatan Perkembangan
-              </button>
+              {canCreate ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const s = detailSiswa;
+                    setDetailSiswa(null);
+                    openAddForStudent(s);
+                  }}
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" /> Tambah Catatan Perkembangan
+                </button>
+              ) : (
+                <span />
+              )}
               <button
                 type="button"
                 onClick={() => setDetailSiswa(null)}
@@ -1791,7 +1837,7 @@ export default function CatatanPerkembanganView({
           onClose={() => setShowRecapPrint(false)}
         >
           <p className="text-xs text-slate-700">
-            Filter: <strong>{selectedKelas === 'Semua' ? 'Semua Kelas' : `Kelas ${selectedKelas}`}</strong> • Total Catatan: <strong>{filteredNotes.length}</strong>
+            Filter: <strong>{assignedKelas ? `Kelas ${assignedKelas}` : selectedKelas === 'Semua' ? 'Semua Kelas' : `Kelas ${selectedKelas}`}</strong> • Total Catatan: <strong>{filteredNotes.length}</strong>
           </p>
           <table className="w-full border-collapse border border-slate-400 text-[10px]">
             <thead>
@@ -1938,21 +1984,27 @@ export default function CatatanPerkembanganView({
                     <label className="block text-[11px] font-bold text-slate-600 mb-1">
                       Filter Kelas
                     </label>
-                    <select
-                      value={batchKelas}
-                      onChange={e => {
-                        setBatchKelas(e.target.value);
-                        setBatchExcludedIds([]);
-                      }}
-                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold"
-                    >
-                      <option value="Semua">Semua Kelas</option>
-                      {classes.map(c => (
-                        <option key={c} value={c}>
-                          Kelas {c}
-                        </option>
-                      ))}
-                    </select>
+                    {assignedKelas ? (
+                      <div className="w-full p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-bold text-emerald-800">
+                        Kelas {assignedKelas} (Terkunci)
+                      </div>
+                    ) : (
+                      <select
+                        value={batchKelas}
+                        onChange={e => {
+                          setBatchKelas(e.target.value);
+                          setBatchExcludedIds([]);
+                        }}
+                        className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold"
+                      >
+                        <option value="Semua">Semua Kelas</option>
+                        {classes.map(c => (
+                          <option key={c} value={c}>
+                            Kelas {c}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
 
                   <div>

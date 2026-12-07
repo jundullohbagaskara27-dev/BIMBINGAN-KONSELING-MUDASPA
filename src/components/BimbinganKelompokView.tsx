@@ -11,7 +11,7 @@ import {
   BookOpen,
   Printer
 } from 'lucide-react';
-import { Siswa, BimbinganKelompok, Settings } from '../types.ts';
+import { Siswa, BimbinganKelompok, Settings, RolePermissions } from '../types.ts';
 import {
   collection,
   addDoc,
@@ -30,6 +30,7 @@ interface BimbinganKelompokViewProps {
   bimbinganKelompok: BimbinganKelompok[];
   siswa: Siswa[];
   settings: Settings;
+  permissions?: RolePermissions;
 }
 
 const BIDANG_OPTIONS = ['Pribadi', 'Sosial', 'Akademik', 'Karir'];
@@ -45,8 +46,15 @@ const TEKNIK_OPTIONS = [
 export default function BimbinganKelompokView({
   bimbinganKelompok,
   siswa,
-  settings
+  settings,
+  permissions
 }: BimbinganKelompokViewProps) {
+  const canCreate = permissions ? permissions.canCreate : true;
+  const canEdit = permissions ? permissions.canEdit : true;
+  const canDelete = permissions ? permissions.canDelete : true;
+  const canPrint = permissions ? permissions.canPrint : true;
+  const assignedKelas = permissions?.assignedKelas;
+
   const [showForm, setShowForm] = useState(false);
   const [showRecapPrint, setShowRecapPrint] = useState(false);
   const [printItem, setPrintItem] = useState<BimbinganKelompok | null>(null);
@@ -57,15 +65,19 @@ export default function BimbinganKelompokView({
 
   // Form State
   const activeGuru = settings.guru_nama || settings.guru1_nama || 'Jundi Jundulloh, S.Pd';
+  const defaultPelaksana =
+    permissions?.role === 'wali_kelas'
+      ? `${permissions.userName} (Wali Kelas ${permissions.assignedKelas || ''})`.trim()
+      : activeGuru;
   const [tanggal, setTanggal] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [topik, setTopik] = useState('');
   const [bidang, setBidang] = useState('');
   const [teknik, setTeknik] = useState('Diskusi Kelompok');
-  const [kelasKelompok, setKelasKelompok] = useState('Lintas Kelas');
+  const [kelasKelompok, setKelasKelompok] = useState(assignedKelas || 'Lintas Kelas');
   const [siswaIds, setSiswaIds] = useState<string[]>([]);
   const [memberSearch, setMemberSearch] = useState('');
   const [memberKelas, setMemberKelas] = useState('Semua');
-  const [guru, setGuru] = useState(activeGuru);
+  const [guru, setGuru] = useState(defaultPelaksana);
   const [keterangan, setKeterangan] = useState('');
   const [tindaklanjut, setTindaklanjut] = useState('');
 
@@ -82,11 +94,11 @@ export default function BimbinganKelompokView({
     setTopik('');
     setBidang('');
     setTeknik('Diskusi Kelompok');
-    setKelasKelompok('Lintas Kelas');
+    setKelasKelompok(assignedKelas || 'Lintas Kelas');
     setSiswaIds([]);
     setMemberSearch('');
     setMemberKelas('Semua');
-    setGuru(activeGuru);
+    setGuru(defaultPelaksana);
     setKeterangan('');
     setTindaklanjut('');
     setEditingItem(null);
@@ -211,29 +223,40 @@ export default function BimbinganKelompokView({
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Bimbingan Kelompok</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Bimbingan Kelompok</h1>
+            {assignedKelas && (
+              <span className="px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold">
+                Kelas {assignedKelas}
+              </span>
+            )}
+          </div>
           <p className="text-slate-500 text-sm mt-1">
             Layanan bimbingan berbasis dinamika kelompok untuk pengembangan pribadi, sosial, belajar, dan karir.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setShowRecapPrint(true)}
-            className="bg-white hover:bg-slate-100 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200 shadow-xs whitespace-nowrap"
-          >
-            <Printer className="w-4 h-4 text-indigo-600" /> Cetak Laporan
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              resetForm();
-              setShowForm(true);
-            }}
-            className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-indigo-100 whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-4 h-4" /> Tambah Bimbingan Kelompok
-          </button>
+          {canPrint && (
+            <button
+              type="button"
+              onClick={() => setShowRecapPrint(true)}
+              className="bg-white hover:bg-slate-100 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200 shadow-xs whitespace-nowrap"
+            >
+              <Printer className="w-4 h-4 text-indigo-600" /> Cetak Laporan
+            </button>
+          )}
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() => {
+                resetForm();
+                setShowForm(true);
+              }}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-indigo-100 whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-4 h-4" /> Tambah Bimbingan Kelompok
+            </button>
+          )}
         </div>
       </div>
 
@@ -309,15 +332,24 @@ export default function BimbinganKelompokView({
 
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Kelompok / Sasaran Kelas</label>
-                  <select
-                    value={kelasKelompok}
-                    onChange={(e) => setKelasKelompok(e.target.value)}
-                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all font-medium"
-                  >
-                    <option value="Lintas Kelas">Lintas Kelas</option>
-                    {isCustomKelasKelompok && <option value={kelasKelompok}>{kelasKelompok}</option>}
-                    {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
-                  </select>
+                  {assignedKelas ? (
+                    <input
+                      type="text"
+                      readOnly
+                      value={`Kelas ${assignedKelas}`}
+                      className="w-full p-3 bg-slate-100 border border-slate-200 rounded-xl font-bold text-slate-700 cursor-not-allowed"
+                    />
+                  ) : (
+                    <select
+                      value={kelasKelompok}
+                      onChange={(e) => setKelasKelompok(e.target.value)}
+                      className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all font-medium"
+                    >
+                      <option value="Lintas Kelas">Lintas Kelas</option>
+                      {isCustomKelasKelompok && <option value={kelasKelompok}>{kelasKelompok}</option>}
+                      {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
+                    </select>
+                  )}
                 </div>
 
                 <div className="md:col-span-1 lg:col-span-2 space-y-1">
@@ -394,14 +426,16 @@ export default function BimbinganKelompokView({
                       className="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>
-                  <select
-                    value={memberKelas}
-                    onChange={(e) => setMemberKelas(e.target.value)}
-                    className="px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="Semua">Semua Kelas</option>
-                    {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
-                  </select>
+                  {!assignedKelas && (
+                    <select
+                      value={memberKelas}
+                      onChange={(e) => setMemberKelas(e.target.value)}
+                      className="px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                      <option value="Semua">Semua Kelas</option>
+                      {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
+                    </select>
+                  )}
                 </div>
 
                 <div className="max-h-44 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pr-1">
@@ -508,14 +542,16 @@ export default function BimbinganKelompokView({
               <option value="Semua">Semua Bidang</option>
               {BIDANG_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
             </select>
-            <select
-              value={selectedKelasFilter}
-              onChange={(e) => setSelectedKelasFilter(e.target.value)}
-              className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-sm font-bold text-slate-600"
-            >
-              <option value="Semua">Semua Kelas</option>
-              {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
-            </select>
+            {!assignedKelas && (
+              <select
+                value={selectedKelasFilter}
+                onChange={(e) => setSelectedKelasFilter(e.target.value)}
+                className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-sm font-bold text-slate-600"
+              >
+                <option value="Semua">Semua Kelas</option>
+                {classes.map(c => <option key={c} value={c}>Kelas {c}</option>)}
+              </select>
+            )}
           </div>
           <div className="text-xs font-bold text-slate-400 uppercase tracking-widest tabular-nums">
             {filteredRecords.length} Kegiatan Tercatat
@@ -593,35 +629,45 @@ export default function BimbinganKelompokView({
                   )}
                 </div>
 
-                <div className="bg-slate-50 px-4 py-2.5 flex items-center justify-between border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => setPrintItem(item)}
-                    className="text-xs font-bold text-slate-600 hover:text-indigo-700 flex items-center gap-1.5 py-1 px-2.5 rounded-lg hover:bg-white transition-all"
-                    title="Cetak Laporan Bimbingan Kelompok"
-                  >
-                    <Printer className="w-3.5 h-3.5" /> Cetak Laporan
-                  </button>
+                {(canPrint || canEdit || canDelete) && (
+                  <div className="bg-slate-50 px-4 py-2.5 flex items-center justify-between border-t border-slate-100">
+                    {canPrint ? (
+                      <button
+                        type="button"
+                        onClick={() => setPrintItem(item)}
+                        className="text-xs font-bold text-slate-600 hover:text-indigo-700 flex items-center gap-1.5 py-1 px-2.5 rounded-lg hover:bg-white transition-all"
+                        title="Cetak Laporan Bimbingan Kelompok"
+                      >
+                        <Printer className="w-3.5 h-3.5" /> Cetak Laporan
+                      </button>
+                    ) : <span />}
 
-                  <div className="flex gap-1">
-                    <button
-                      type="button"
-                      onClick={() => handleEdit(item)}
-                      className="p-2 text-indigo-500 hover:text-indigo-700 hover:bg-white rounded-lg transition-all"
-                      title="Edit"
-                    >
-                      <Edit2 className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteId(item.id)}
-                      className="p-2 text-rose-500 hover:text-rose-700 hover:bg-white rounded-lg transition-all"
-                      title="Hapus"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {(canEdit || canDelete) && (
+                      <div className="flex gap-1">
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => handleEdit(item)}
+                            className="p-2 text-indigo-500 hover:text-indigo-700 hover:bg-white rounded-lg transition-all"
+                            title="Edit"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteId(item.id)}
+                            className="p-2 text-rose-500 hover:text-rose-700 hover:bg-white rounded-lg transition-all"
+                            title="Hapus"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
-                </div>
+                )}
               </div>
             );
           })}
@@ -629,16 +675,18 @@ export default function BimbinganKelompokView({
           {filteredRecords.length === 0 && (
             <div className="col-span-full py-20 text-center space-y-3">
               <p className="text-slate-400 italic text-sm">Belum ada catatan bimbingan kelompok yang sesuai</p>
-              <button
-                type="button"
-                onClick={() => {
-                  resetForm();
-                  setShowForm(true);
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-xl text-xs font-bold transition-colors"
-              >
-                <Plus className="w-4 h-4" /> Catat Bimbingan Kelompok Pertama
-              </button>
+              {canCreate && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetForm();
+                    setShowForm(true);
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-xl text-xs font-bold transition-colors"
+                >
+                  <Plus className="w-4 h-4" /> Catat Bimbingan Kelompok Pertama
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -735,7 +783,7 @@ export default function BimbinganKelompokView({
         >
           <div className="flex flex-wrap justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs">
             <span><strong>Bidang:</strong> {selectedBidang}</span>
-            <span><strong>Filter Kelas:</strong> {selectedKelasFilter}</span>
+            <span><strong>Filter Kelas:</strong> {assignedKelas || selectedKelasFilter}</span>
             <span><strong>Total Kegiatan:</strong> {filteredRecords.length} Sesi</span>
           </div>
 

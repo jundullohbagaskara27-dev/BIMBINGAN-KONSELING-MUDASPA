@@ -10,7 +10,7 @@ import {
   ClipboardList,
   Printer
 } from 'lucide-react';
-import { Siswa, Settings, DAFTAR_KELAS_MUDASPA } from '../types.ts';
+import { Siswa, Settings, DAFTAR_KELAS_MUDASPA, RolePermissions } from '../types.ts';
 import { 
   collection, 
   addDoc, 
@@ -25,9 +25,13 @@ import PrintReportModal from './PrintReportModal.tsx';
 interface SiswaViewProps {
   siswa: Siswa[];
   settings: Settings;
+  permissions?: RolePermissions;
 }
 
-export default function SiswaView({ siswa, settings }: SiswaViewProps) {
+export default function SiswaView({ siswa, settings, permissions }: SiswaViewProps) {
+  const canManageMaster = permissions ? permissions.canManageMasterSiswa : true;
+  const canPrint = permissions ? permissions.canPrint : true;
+  const assignedKelas = permissions?.assignedKelas;
   const [showForm, setShowForm] = useState(false);
   const [showBatchModal, setShowBatchModal] = useState(false);
   const [showPrintModal, setShowPrintModal] = useState(false);
@@ -248,57 +252,76 @@ export default function SiswaView({ siswa, settings }: SiswaViewProps) {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Data Siswa</h1>
-          <p className="text-slate-500 text-sm mt-1">Kelola data seluruh siswa BK SMA MUDASPA.</p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Data Siswa</h1>
+            {assignedKelas && (
+              <span className="px-3 py-1 rounded-lg bg-teal-50 text-teal-700 border border-teal-200 text-xs font-bold">
+                Kelas {assignedKelas}
+              </span>
+            )}
+          </div>
+          <p className="text-slate-500 text-sm mt-1">
+            {assignedKelas
+              ? `Daftar peserta didik khusus Kelas ${assignedKelas}.`
+              : canManageMaster
+                ? 'Kelola data seluruh siswa BK SMA MUDASPA.'
+                : 'Daftar peserta didik terdaftar di BK SMA MUDASPA.'}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setShowPrintModal(true)}
-            className="bg-white hover:bg-slate-100 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200 shadow-xs"
-          >
-            <Printer className="w-4 h-4 text-indigo-600" /> Cetak Laporan
-          </button>
-
-          <button 
-            type="button"
-            onClick={() => { resetForm(); setShowForm(true); }}
-            className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-indigo-100"
-          >
-            <Plus className="w-4 h-4" /> Tambah Siswa
-          </button>
-
-          <button 
-            type="button"
-            onClick={() => setShowBatchModal(true)}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-emerald-100"
-          >
-            <ClipboardList className="w-4 h-4" /> Input Banyak Siswa
-          </button>
-          
-          <div className="relative">
-            <input 
-              type="file" 
-              accept=".csv" 
-              onChange={handleFileUpload} 
-              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" 
-              id="csv-upload"
-            />
-            <label 
-              htmlFor="csv-upload"
-              className="bg-indigo-50 hover:bg-indigo-100 text-indigo-600 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 cursor-pointer border border-indigo-200"
+          {canPrint && (
+            <button
+              type="button"
+              onClick={() => setShowPrintModal(true)}
+              className="bg-white hover:bg-slate-100 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200 shadow-xs"
             >
-              <Upload className="w-4 h-4" /> Impor CSV
-            </label>
-          </div>
+              <Printer className="w-4 h-4 text-indigo-600" /> Cetak Laporan
+            </button>
+          )}
 
-          <button 
-            type="button"
-            onClick={downloadTemplate}
-            className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200"
-          >
-            <FileSpreadsheet className="w-4 h-4" /> Template CSV
-          </button>
+          {canManageMaster && (
+            <>
+              <button 
+                type="button"
+                onClick={() => { resetForm(); setShowForm(true); }}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-indigo-100"
+              >
+                <Plus className="w-4 h-4" /> Tambah Siswa
+              </button>
+
+              <button 
+                type="button"
+                onClick={() => setShowBatchModal(true)}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-lg shadow-emerald-100"
+              >
+                <ClipboardList className="w-4 h-4" /> Input Banyak Siswa
+              </button>
+              
+              <div className="relative">
+                <input 
+                  type="file" 
+                  accept=".csv" 
+                  onChange={handleFileUpload} 
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" 
+                  id="csv-upload"
+                />
+                <label 
+                  htmlFor="csv-upload"
+                  className="bg-indigo-50 hover:bg-indigo-100 text-indigo-600 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 cursor-pointer border border-indigo-200"
+                >
+                  <Upload className="w-4 h-4" /> Impor CSV
+                </label>
+              </div>
+
+              <button 
+                type="button"
+                onClick={downloadTemplate}
+                className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-4 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 border border-slate-200"
+              >
+                <FileSpreadsheet className="w-4 h-4" /> Template CSV
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -483,16 +506,18 @@ export default function SiswaView({ siswa, settings }: SiswaViewProps) {
                 className="w-full pl-11 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-sm font-medium"
               />
             </div>
-            <select
-              value={selectedFilterKelas}
-              onChange={(e) => setSelectedFilterKelas(e.target.value)}
-              className="px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            >
-              <option value="Semua">Semua Kelas ({siswa.length})</option>
-              {availableClasses.map(c => (
-                <option key={c} value={c}>Kelas {c} ({siswa.filter(s => s.kelas === c).length})</option>
-              ))}
-            </select>
+            {!assignedKelas && (
+              <select
+                value={selectedFilterKelas}
+                onChange={(e) => setSelectedFilterKelas(e.target.value)}
+                className="px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="Semua">Semua Kelas ({siswa.length})</option>
+                {availableClasses.map(c => (
+                  <option key={c} value={c}>Kelas {c} ({siswa.filter(s => s.kelas === c).length})</option>
+                ))}
+              </select>
+            )}
           </div>
           <div className="text-xs font-bold text-slate-400 uppercase tracking-widest">{filteredSiswa.length} Siswa Ditampilkan</div>
         </div>
@@ -505,7 +530,7 @@ export default function SiswaView({ siswa, settings }: SiswaViewProps) {
                 <th className="px-6 py-4 text-left">Nama Lengkap Siswa</th>
                 <th className="px-6 py-4 text-left">Kelas</th>
                 <th className="px-6 py-4 text-left">Jenis Kelamin</th>
-                <th className="px-6 py-4 text-right">Aksi</th>
+                {canManageMaster && <th className="px-6 py-4 text-right">Aksi</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -523,21 +548,23 @@ export default function SiswaView({ siswa, settings }: SiswaViewProps) {
                       {s.jk}
                     </span>
                   </td>
-                  <td className="px-6 py-4 text-right">
-                    <div className="flex justify-end gap-2">
-                      <button type="button" onClick={() => handleEdit(s)} className="p-2 text-indigo-500 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-all" title="Edit">
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                      <button type="button" onClick={() => setDeleteTarget({id: s.id, name: s.nama})} className="p-2 text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all" title="Hapus">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </td>
+                  {canManageMaster && (
+                    <td className="px-6 py-4 text-right">
+                      <div className="flex justify-end gap-2">
+                        <button type="button" onClick={() => handleEdit(s)} className="p-2 text-indigo-500 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-all" title="Edit">
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                        <button type="button" onClick={() => setDeleteTarget({id: s.id, name: s.nama})} className="p-2 text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all" title="Hapus">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </td>
+                  )}
                 </tr>
               ))}
               {filteredSiswa.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-6 py-20 text-center text-slate-400 italic">
+                  <td colSpan={canManageMaster ? 5 : 4} className="px-6 py-20 text-center text-slate-400 italic">
                     Data siswa belum tersedia atau tidak cocok dengan pencarian
                   </td>
                 </tr>
@@ -557,7 +584,7 @@ export default function SiswaView({ siswa, settings }: SiswaViewProps) {
           onClose={() => setShowPrintModal(false)}
         >
           <div className="flex flex-wrap justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs">
-            <span><strong>Filter Kelas:</strong> {selectedFilterKelas}</span>
+            <span><strong>Filter Kelas:</strong> {assignedKelas || selectedFilterKelas}</span>
             <span><strong>Jumlah Siswa:</strong> {filteredSiswa.length} Siswa</span>
           </div>
 

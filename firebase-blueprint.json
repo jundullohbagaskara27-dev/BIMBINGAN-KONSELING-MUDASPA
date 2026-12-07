@@ -162,6 +162,21 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["siswaId", "tanggal", "aspek", "statusPerkembangan", "catatan", "guru"]
+    },
+    "Account": {
+      "title": "Akun Pengguna",
+      "description": "Akun login multi-peran (Guru BK, Wali Kelas, Pimpinan Sekolah, Guru Piket)",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string" },
+        "passwordHash": { "type": "string" },
+        "nama": { "type": "string" },
+        "role": { "type": "string", "enum": ["guru_bk", "wali_kelas", "pimpinan", "guru_piket"] },
+        "kelas": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["username", "passwordHash", "nama", "role", "isActive"]
     }
   },
   "firestore": {
@@ -204,6 +219,10 @@
     "settings": {
       "schema": "Settings",
       "description": "Koleksi pengaturan aplikasi"
+    },
+    "accounts": {
+      "schema": "Account",
+      "description": "Koleksi akun pengguna multi-peran"
     }
   }
 }

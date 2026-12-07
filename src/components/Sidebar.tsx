@@ -15,7 +15,8 @@ import {
   ClipboardCheck,
   FolderOpen,
   BookOpenCheck,
-  Shield
+  Shield,
+  Inbox
 } from 'lucide-react';
 import { cn } from '../lib/utils.ts';
 import BkLogo from './BkLogo.tsx';
@@ -31,13 +32,15 @@ interface SidebarProps {
   currentPage: AppPage;
   onNavigate: (page: AppPage) => void;
   onLogout: () => void;
+  laporanNotifCount?: number;
 }
 
 export default function Sidebar({
   currentUser,
   currentPage,
   onNavigate,
-  onLogout
+  onLogout,
+  laporanNotifCount = 0
 }: SidebarProps) {
   const [confirmLogout, setConfirmLogout] = useState(false);
 
@@ -55,6 +58,7 @@ export default function Sidebar({
     { id: 'koordinasiortu', label: 'Koordinasi Ortu', icon: Handshake },
     { id: 'homevisit', label: 'Home Visit', icon: Home },
     { id: 'catatanperkembangan', label: 'Catatan Perkembangan', icon: BookOpenCheck },
+    { id: 'laporanwalikelas', label: 'Laporan Wali Kelas', icon: Inbox },
     { id: 'tindaklanjut', label: 'Tindak Lanjut', icon: ClipboardCheck },
     { id: 'keterlambatan', label: 'Terlambat', icon: AlertCircle },
     { id: 'analisis', label: 'Analisis', icon: BarChart3 },
@@ -109,33 +113,50 @@ export default function Sidebar({
         <div className="hidden lg:block px-4 py-1.5 text-[10px] font-bold text-indigo-400 uppercase tracking-widest">
           Menu Utama
         </div>
-        {menuItems.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => onNavigate(item.id)}
-            className={cn(
-              'w-full flex items-center gap-3 p-3 lg:px-4 lg:py-2.5 rounded-xl transition-all duration-200 group',
-              currentPage === item.id
-                ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/50'
-                : 'text-indigo-300 hover:bg-indigo-800 hover:text-white'
-            )}
-            title={item.label}
-          >
-            <item.icon
+        {menuItems.map((item) => {
+          const badgeCount =
+            item.id === 'laporanwalikelas' ? laporanNotifCount : 0;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onNavigate(item.id)}
               className={cn(
-                'w-5 h-5 shrink-0 transition-transform group-hover:scale-110',
-                currentPage === item.id ? 'text-white' : 'text-indigo-400'
+                'w-full flex items-center gap-3 p-3 lg:px-4 lg:py-2.5 rounded-xl transition-all duration-200 group relative',
+                currentPage === item.id
+                  ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/50'
+                  : 'text-indigo-300 hover:bg-indigo-800 hover:text-white'
               )}
-            />
-            <span className="hidden lg:inline font-medium text-sm truncate">
-              {item.label}
-            </span>
-            {currentPage === item.id && (
-              <div className="ml-auto w-1.5 h-1.5 rounded-full bg-white hidden lg:block" />
-            )}
-          </button>
-        ))}
+              title={item.label}
+            >
+              <div className="relative shrink-0">
+                <item.icon
+                  className={cn(
+                    'w-5 h-5 transition-transform group-hover:scale-110',
+                    currentPage === item.id ? 'text-white' : 'text-indigo-400'
+                  )}
+                />
+                {badgeCount > 0 && (
+                  <span className="lg:hidden absolute -top-1.5 -right-1.5 w-4 h-4 rounded-md bg-rose-500 text-white text-[9px] font-black flex items-center justify-center">
+                    {badgeCount > 9 ? '9+' : badgeCount}
+                  </span>
+                )}
+              </div>
+              <span className="hidden lg:inline font-medium text-sm truncate">
+                {item.label}
+              </span>
+              {badgeCount > 0 ? (
+                <span className="ml-auto hidden lg:inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-md bg-rose-500 text-white text-[10px] font-black tabular-nums">
+                  {badgeCount}
+                </span>
+              ) : (
+                currentPage === item.id && (
+                  <div className="ml-auto w-1.5 h-1.5 rounded-full bg-white hidden lg:block" />
+                )
+              )}
+            </button>
+          );
+        })}
 
         {showGDriveArchive && (
           <>

@@ -177,6 +177,36 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["username", "passwordHash", "nama", "role", "isActive"]
+    },
+    "LaporanWaliKelas": {
+      "title": "Laporan Wali Kelas ke Guru BK",
+      "description": "Laporan dan rujukan siswa dari Wali Kelas kepada Guru BK beserta tindakan dan notifikasi dua arah",
+      "type": "object",
+      "properties": {
+        "siswaId": { "type": "string" },
+        "siswaNama": { "type": "string" },
+        "kelas": { "type": "string" },
+        "tanggal": { "type": "string", "format": "date-time" },
+        "kategori": { "type": "string" },
+        "prioritas": { "type": "string", "enum": ["Normal", "Perlu Perhatian", "Mendesak"] },
+        "judul": { "type": "string" },
+        "uraianLaporan": { "type": "string" },
+        "rekomendasiWaliKelas": { "type": "string" },
+        "pelaporNama": { "type": "string" },
+        "pelaporUsername": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["Menunggu Guru BK", "Sedang Ditindaklanjuti", "Selesai Ditindaklanjuti"]
+        },
+        "tindakanGuruBk": { "type": "string" },
+        "jenisTindakan": { "type": "string" },
+        "ditindakOleh": { "type": "string" },
+        "tanggalTindakan": { "type": "string" },
+        "dibacaGuruBk": { "type": "boolean" },
+        "notifikasiWaliKelas": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["siswaId", "kelas", "tanggal", "kategori", "prioritas", "judul", "uraianLaporan", "pelaporNama", "status", "dibacaGuruBk", "notifikasiWaliKelas"]
     }
   },
   "firestore": {
@@ -215,6 +245,10 @@
     "catatanperkembangan": {
       "schema": "CatatanPerkembangan",
       "description": "Koleksi catatan perkembangan setiap siswa"
+    },
+    "laporanwalikelas": {
+      "schema": "LaporanWaliKelas",
+      "description": "Koleksi laporan wali kelas kepada Guru BK dan notifikasi tindak lanjut"
     },
     "settings": {
       "schema": "Settings",

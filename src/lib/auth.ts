@@ -10,6 +10,7 @@ export type AppPage =
   | 'koordinasiortu'
   | 'homevisit'
   | 'catatanperkembangan'
+  | 'laporanwalikelas'
   | 'keterlambatan'
   | 'pengaturan'
   | 'analisis'
@@ -39,6 +40,7 @@ const ALL_PAGES: AppPage[] = [
   'koordinasiortu',
   'homevisit',
   'catatanperkembangan',
+  'laporanwalikelas',
   'tindaklanjut',
   'keterlambatan',
   'analisis',
@@ -48,6 +50,7 @@ const ALL_PAGES: AppPage[] = [
 const WALI_KELAS_PAGES: AppPage[] = [
   'dashboard',
   'siswa',
+  'laporanwalikelas',
   'pelanggaran',
   'konseling',
   'bimbingankelompok',
@@ -63,6 +66,7 @@ const WALI_KELAS_PAGES: AppPage[] = [
 const PIMPINAN_PAGES: AppPage[] = [
   'dashboard',
   'siswa',
+  'laporanwalikelas',
   'pelanggaran',
   'konseling',
   'bimbingankelompok',

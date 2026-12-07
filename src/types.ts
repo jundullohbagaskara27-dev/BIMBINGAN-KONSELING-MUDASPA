@@ -163,3 +163,42 @@ export interface RolePermissions {
   isReadOnly: boolean;
 }
 
+export type LaporanWaliKelasKategori =
+  | 'Konseling'
+  | 'Akademik & Belajar'
+  | 'Kedisiplinan & Perilaku'
+  | 'Sosial & Emosional'
+  | 'Keluarga & Ekonomi'
+  | 'Kehadiran / Absensi'
+  | 'Lainnya';
+
+export type LaporanWaliKelasPrioritas = 'Normal' | 'Perlu Perhatian' | 'Mendesak';
+
+export type LaporanWaliKelasStatus =
+  | 'Menunggu Guru BK'
+  | 'Sedang Ditindaklanjuti'
+  | 'Selesai Ditindaklanjuti';
+
+export interface LaporanWaliKelas {
+  id: string;
+  siswaId: string;
+  siswaNama: string;
+  kelas: string;
+  tanggal: string;
+  kategori: LaporanWaliKelasKategori;
+  prioritas: LaporanWaliKelasPrioritas;
+  judul: string;
+  uraianLaporan: string;
+  rekomendasiWaliKelas?: string;
+  pelaporNama: string;
+  pelaporUsername?: string;
+  status: LaporanWaliKelasStatus;
+  tindakanGuruBk?: string;
+  jenisTindakan?: string;
+  ditindakOleh?: string;
+  tanggalTindakan?: string;
+  dibacaGuruBk: boolean;
+  notifikasiWaliKelas: boolean;
+  createdAt: string;
+  updatedAt?: string;
+}

@@ -562,8 +562,8 @@ export default function PimpinanDashboardView({
           defaultNomor={`BK-PIM/${new Date().getFullYear()}/${String(new Date().getMonth() + 1).padStart(2, '0')}`}
           guruNama={activeGuru}
           leftSignature={{
-            label: 'Mengetahui, Pimpinan Sekolah',
-            name: pimpinanNama
+            label: 'Mengetahui, Kepala Sekolah',
+            isKepalaSekolah: true
           }}
           onClose={() => setShowPrintModal(false)}
         >

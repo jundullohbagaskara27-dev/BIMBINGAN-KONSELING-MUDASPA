@@ -9,6 +9,7 @@ interface SignatureBlock {
   label: string;
   name?: string;
   placeholderLine?: boolean;
+  isKepalaSekolah?: boolean;
 }
 
 interface PrintReportModalProps {
@@ -21,6 +22,9 @@ interface PrintReportModalProps {
   onClose: () => void;
   children: React.ReactNode;
 }
+
+const KEPALA_SEKOLAH_TTD_SRC = '/assets/aistudio/image_cc65fc4a.png';
+const GURU_BK_TTD_SRC = '/assets/aistudio/ttd-removebg-preview__1__9f54b7f6.png';
 
 export default function PrintReportModal({
   title,
@@ -51,6 +55,16 @@ export default function PrintReportModal({
       return tanggalCetak;
     }
   })();
+
+  const resolvedLeftSignature: SignatureBlock = leftSignature ?? {
+    label: 'Mengetahui, Kepala Sekolah',
+    isKepalaSekolah: true
+  };
+
+  const isKepalaSekolahLeft = Boolean(
+    resolvedLeftSignature.isKepalaSekolah ||
+      resolvedLeftSignature.label.toLowerCase().includes('kepala sekolah')
+  );
 
   const modalContent = (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm print:static print:inset-auto print:block print:p-0 print:bg-white">
@@ -116,34 +130,52 @@ export default function PrintReportModal({
           <div className="space-y-4 text-xs">{children}</div>
 
           {/* Official Signature Block */}
-          <div
-            className={`pt-8 text-xs print-avoid-break ${
-              leftSignature ? 'grid grid-cols-2 gap-10 text-center' : 'flex justify-end'
-            }`}
-          >
-            {leftSignature && (
-              <div className="flex flex-col justify-between min-h-28 text-center">
-                <div>
-                  <p className="text-slate-700 font-medium">&nbsp;</p>
-                  <p className="text-slate-700 font-medium">{leftSignature.label}</p>
+          <div className="pt-8 text-xs print-avoid-break grid grid-cols-2 gap-10 text-center">
+            <div className="flex flex-col justify-between items-center min-h-32 text-center">
+              {isKepalaSekolahLeft ? (
+                <div className="flex flex-col items-center">
+                  <p className="text-slate-700 font-medium leading-tight">Mengetahui,</p>
+                  <img
+                    src={KEPALA_SEKOLAH_TTD_SRC}
+                    alt="TTD dan Stempel Kepala Sekolah Asri Sani Meylani, M.Pd"
+                    className="h-28 w-auto mx-auto object-contain mix-blend-multiply select-none"
+                  />
                 </div>
-                {leftSignature.placeholderLine ? (
-                  <p className="font-bold border-b border-slate-500 pb-0.5 w-48 mx-auto text-slate-900">
-                    ( ............................................ )
-                  </p>
-                ) : (
-                  <p className="font-bold text-slate-900 underline underline-offset-2">
-                    {leftSignature.name || '............................................'}
-                  </p>
-                )}
-              </div>
-            )}
+              ) : (
+                <>
+                  <div>
+                    <p className="text-slate-700 font-medium leading-tight">&nbsp;</p>
+                    <p className="text-slate-700 font-medium leading-tight">
+                      {resolvedLeftSignature.label}
+                    </p>
+                  </div>
+                  {resolvedLeftSignature.placeholderLine ? (
+                    <p className="font-bold border-b border-slate-500 pb-0.5 w-48 mx-auto text-slate-900">
+                      ( ............................................ )
+                    </p>
+                  ) : (
+                    <p className="font-bold text-slate-900 underline underline-offset-2">
+                      {resolvedLeftSignature.name || '............................................'}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
 
-            <div className="flex flex-col justify-between min-h-28 text-center min-w-56">
+            <div className="flex flex-col justify-between items-center min-h-32 text-center min-w-56">
               <div>
-                <p className="text-slate-700 font-medium">Singaparna, {formattedTanggal}</p>
-                <p className="text-slate-700 font-medium">Guru Bimbingan &amp; Konseling</p>
+                <p className="text-slate-700 font-medium leading-tight">
+                  Singaparna, {formattedTanggal}
+                </p>
+                <p className="text-slate-700 font-medium leading-tight">
+                  Guru Bimbingan &amp; Konseling
+                </p>
               </div>
+              <img
+                src={GURU_BK_TTD_SRC}
+                alt={`Tanda Tangan ${guruNama}`}
+                className="h-16 w-auto mx-auto object-contain my-0.5 select-none"
+              />
               <p className="font-bold text-slate-900 underline underline-offset-2">
                 {guruNama}
               </p>

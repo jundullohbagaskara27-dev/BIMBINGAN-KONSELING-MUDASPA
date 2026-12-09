@@ -49,7 +49,9 @@ const JENIS_PELANGGARAN = [
   { kategori: "Ketertiban", item: "Kegaduhan di dalam kelas" },
   { kategori: "Berat", item: "Perkelahian/Pengeroyokan" },
   { kategori: "Berat", item: "Merusak fasilitas sekolah" },
-  { kategori: "Berat", item: "Membawa barang terlarang (Rokok/Mirasantika)" },
+  { kategori: "Berat", item: "Merokok / Membawa Rokok (Konvensional / Vape)" },
+  { kategori: "Berat", item: "Minuman Keras / Alkohol" },
+  { kategori: "Berat", item: "Narkotika / Barang Terlarang Lainnya" },
   { kategori: "Berat", item: "Tindakan amoral" },
   { kategori: "Lainnya", item: "Lainnya" }
 ];

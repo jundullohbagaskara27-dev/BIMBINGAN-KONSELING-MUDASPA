@@ -23,8 +23,8 @@ interface PrintReportModalProps {
   children: React.ReactNode;
 }
 
-const KEPALA_SEKOLAH_TTD_SRC = '/assets/aistudio/image_cc65fc4a.png';
-const GURU_BK_TTD_SRC = '/assets/aistudio/ttd-removebg-preview__1__9f54b7f6.png';
+const KEPALA_SEKOLAH_TTD_SRC = `${import.meta.env.BASE_URL}assets/aistudio/image_cc65fc4a.png`;
+const GURU_BK_TTD_SRC = `${import.meta.env.BASE_URL}assets/aistudio/ttd-removebg-preview__1__9f54b7f6.png`;
 
 export default function PrintReportModal({
   title,
@@ -40,6 +40,8 @@ export default function PrintReportModal({
   const [tanggalCetak, setTanggalCetak] = useState(
     defaultTanggal || format(new Date(), 'yyyy-MM-dd')
   );
+  const [kepalaImgError, setKepalaImgError] = useState(false);
+  const [guruImgError, setGuruImgError] = useState(false);
 
   useEffect(() => {
     document.body.classList.add('printing-modal');
@@ -133,14 +135,30 @@ export default function PrintReportModal({
           <div className="pt-8 text-xs print-avoid-break grid grid-cols-2 gap-10 text-center">
             <div className="flex flex-col justify-between items-center min-h-32 text-center">
               {isKepalaSekolahLeft ? (
-                <div className="flex flex-col items-center">
-                  <p className="text-slate-700 font-medium leading-tight">Mengetahui,</p>
-                  <img
-                    src={KEPALA_SEKOLAH_TTD_SRC}
-                    alt="TTD dan Stempel Kepala Sekolah Asri Sani Meylani, M.Pd"
-                    className="h-28 w-auto mx-auto object-contain mix-blend-multiply select-none"
-                  />
-                </div>
+                kepalaImgError ? (
+                  <>
+                    <div>
+                      <p className="text-slate-700 font-medium leading-tight">Mengetahui,</p>
+                      <p className="text-slate-700 font-medium leading-tight">Kepala Sekolah</p>
+                    </div>
+                    <div>
+                      <p className="font-bold text-slate-900 underline underline-offset-2">
+                        Asri Sani Meylani, M.Pd
+                      </p>
+                      <p className="text-[11px] text-slate-700 font-medium">NBM. 109 6605</p>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex flex-col items-center">
+                    <p className="text-slate-700 font-medium leading-tight">Mengetahui,</p>
+                    <img
+                      src={KEPALA_SEKOLAH_TTD_SRC}
+                      alt="TTD dan Stempel Kepala Sekolah Asri Sani Meylani, M.Pd"
+                      onError={() => setKepalaImgError(true)}
+                      className="h-28 w-auto mx-auto object-contain mix-blend-multiply select-none"
+                    />
+                  </div>
+                )
               ) : (
                 <>
                   <div>
@@ -171,11 +189,16 @@ export default function PrintReportModal({
                   Guru Bimbingan &amp; Konseling
                 </p>
               </div>
-              <img
-                src={GURU_BK_TTD_SRC}
-                alt={`Tanda Tangan ${guruNama}`}
-                className="h-16 w-auto mx-auto object-contain my-0.5 select-none"
-              />
+              {!guruImgError ? (
+                <img
+                  src={GURU_BK_TTD_SRC}
+                  alt={`Tanda Tangan ${guruNama}`}
+                  onError={() => setGuruImgError(true)}
+                  className="h-16 w-auto mx-auto object-contain my-0.5 select-none"
+                />
+              ) : (
+                <div className="h-16" />
+              )}
               <p className="font-bold text-slate-900 underline underline-offset-2">
                 {guruNama}
               </p>

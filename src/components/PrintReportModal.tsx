@@ -133,24 +133,26 @@ export default function PrintReportModal({
 
           {/* Official Signature Block */}
           <div className="pt-8 text-xs print-avoid-break grid grid-cols-2 gap-10 text-center">
-            <div className="flex flex-col justify-between items-center min-h-36 text-center">
+            <div className="flex flex-col items-center text-center">
               {isKepalaSekolahLeft ? (
                 kepalaImgError ? (
                   <>
-                    <div>
-                      <p className="text-slate-700 font-medium leading-tight">Mengetahui,</p>
-                      <p className="text-slate-700 font-medium leading-tight">Kepala Sekolah</p>
-                    </div>
-                    <div>
-                      <p className="font-bold text-slate-900 underline underline-offset-2">
-                        Asri Sani Meylani, M.Pd
-                      </p>
-                      <p className="text-[11px] text-slate-700 font-medium">NBM. 109 6605</p>
+                    <p className="text-slate-700 font-medium leading-4">Mengetahui,</p>
+                    <div className="w-56 h-[118px] flex flex-col justify-between items-center">
+                      <p className="text-slate-700 font-medium leading-4">Kepala Sekolah</p>
+                      <div className="text-center">
+                        <p className="font-bold text-slate-900 underline underline-offset-2 leading-4">
+                          Asri Sani Meylani, M.Pd
+                        </p>
+                        <p className="text-[11px] text-slate-700 font-medium leading-4">
+                          NBM. 109 6605
+                        </p>
+                      </div>
                     </div>
                   </>
                 ) : (
                   <div className="flex flex-col items-center">
-                    <p className="text-slate-700 font-medium leading-tight">Mengetahui,</p>
+                    <p className="text-slate-700 font-medium leading-4">Mengetahui,</p>
                     <img
                       src={KEPALA_SEKOLAH_TTD_SRC}
                       alt="TTD dan Stempel Kepala Sekolah Asri Sani Meylani, M.Pd"
@@ -161,47 +163,51 @@ export default function PrintReportModal({
                 )
               ) : (
                 <>
-                  <div>
-                    <p className="text-slate-700 font-medium leading-tight">&nbsp;</p>
-                    <p className="text-slate-700 font-medium leading-tight">
+                  <p className="text-slate-700 font-medium leading-4">&nbsp;</p>
+                  <div className="w-56 h-[118px] flex flex-col justify-between items-center">
+                    <p className="text-slate-700 font-medium leading-4">
                       {resolvedLeftSignature.label}
                     </p>
+                    <div className="text-center">
+                      {resolvedLeftSignature.placeholderLine ? (
+                        <p className="font-bold border-b border-slate-500 pb-0.5 w-48 mx-auto text-slate-900 leading-4">
+                          ( ............................................ )
+                        </p>
+                      ) : (
+                        <p className="font-bold text-slate-900 underline underline-offset-2 leading-4">
+                          {resolvedLeftSignature.name || '............................................'}
+                        </p>
+                      )}
+                      <p className="text-[11px] font-medium leading-4">&nbsp;</p>
+                    </div>
                   </div>
-                  {resolvedLeftSignature.placeholderLine ? (
-                    <p className="font-bold border-b border-slate-500 pb-0.5 w-48 mx-auto text-slate-900">
-                      ( ............................................ )
-                    </p>
-                  ) : (
-                    <p className="font-bold text-slate-900 underline underline-offset-2">
-                      {resolvedLeftSignature.name || '............................................'}
-                    </p>
-                  )}
                 </>
               )}
             </div>
 
-            <div className="flex flex-col justify-between items-center min-h-36 text-center min-w-56">
-              <div>
-                <p className="text-slate-700 font-medium leading-tight">
-                  Singaparna, {formattedTanggal}
-                </p>
-                <p className="text-slate-700 font-medium leading-tight">
+            <div className="flex flex-col items-center text-center min-w-56">
+              <p className="text-slate-700 font-medium leading-4">
+                Singaparna, {formattedTanggal}
+              </p>
+              <div className="relative w-56 h-[118px] flex flex-col justify-between items-center">
+                <p className="relative z-10 text-slate-700 font-medium leading-4">
                   Guru Bimbingan &amp; Konseling
                 </p>
+                {!guruImgError && (
+                  <img
+                    src={GURU_BK_TTD_SRC}
+                    alt={`Tanda Tangan ${guruNama}`}
+                    onError={() => setGuruImgError(true)}
+                    className="absolute inset-x-0 top-1.5 mx-auto h-[94px] w-auto object-contain pointer-events-none select-none z-20"
+                  />
+                )}
+                <div className="relative z-10 text-center">
+                  <p className="font-bold text-slate-900 underline underline-offset-2 leading-4">
+                    {guruNama}
+                  </p>
+                  <p className="text-[11px] font-medium leading-4">&nbsp;</p>
+                </div>
               </div>
-              {!guruImgError ? (
-                <img
-                  src={GURU_BK_TTD_SRC}
-                  alt={`Tanda Tangan ${guruNama}`}
-                  onError={() => setGuruImgError(true)}
-                  className="h-24 w-auto mx-auto object-contain -my-1 select-none"
-                />
-              ) : (
-                <div className="h-24" />
-              )}
-              <p className="font-bold text-slate-900 underline underline-offset-2">
-                {guruNama}
-              </p>
             </div>
           </div>
         </div>

@@ -24,7 +24,7 @@ interface PrintReportModalProps {
 }
 
 const KEPALA_SEKOLAH_TTD_SRC = `${import.meta.env.BASE_URL}assets/aistudio/image_cc65fc4a.png`;
-const GURU_BK_TTD_SRC = `${import.meta.env.BASE_URL}assets/aistudio/ttd-removebg-preview__1__9f54b7f6.png`;
+const GURU_BK_TTD_SRC = `${import.meta.env.BASE_URL}assets/aistudio/ttd-jundi-pro.png`;
 
 export default function PrintReportModal({
   title,
@@ -133,7 +133,7 @@ export default function PrintReportModal({
 
           {/* Official Signature Block */}
           <div className="pt-8 text-xs print-avoid-break grid grid-cols-2 gap-10 text-center">
-            <div className="flex flex-col justify-between items-center min-h-32 text-center">
+            <div className="flex flex-col justify-between items-center min-h-36 text-center">
               {isKepalaSekolahLeft ? (
                 kepalaImgError ? (
                   <>
@@ -155,7 +155,7 @@ export default function PrintReportModal({
                       src={KEPALA_SEKOLAH_TTD_SRC}
                       alt="TTD dan Stempel Kepala Sekolah Asri Sani Meylani, M.Pd"
                       onError={() => setKepalaImgError(true)}
-                      className="h-28 w-auto mx-auto object-contain mix-blend-multiply select-none"
+                      className="h-[118px] w-auto mx-auto object-contain mix-blend-multiply select-none"
                     />
                   </div>
                 )
@@ -180,7 +180,7 @@ export default function PrintReportModal({
               )}
             </div>
 
-            <div className="flex flex-col justify-between items-center min-h-32 text-center min-w-56">
+            <div className="flex flex-col justify-between items-center min-h-36 text-center min-w-56">
               <div>
                 <p className="text-slate-700 font-medium leading-tight">
                   Singaparna, {formattedTanggal}
@@ -194,10 +194,10 @@ export default function PrintReportModal({
                   src={GURU_BK_TTD_SRC}
                   alt={`Tanda Tangan ${guruNama}`}
                   onError={() => setGuruImgError(true)}
-                  className="h-16 w-auto mx-auto object-contain my-0.5 select-none"
+                  className="h-24 w-auto mx-auto object-contain -my-1 select-none"
                 />
               ) : (
-                <div className="h-16" />
+                <div className="h-24" />
               )}
               <p className="font-bold text-slate-900 underline underline-offset-2">
                 {guruNama}
